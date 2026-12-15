@@ -33,7 +33,7 @@ class WorkspaceController
             $model->whereRaw($column." like ? escape '\\'", ['%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query).'%']);
         }
 
-        return Inertia::render('Workspace', ['section' => $section, 'items' => $model->latest()->paginate(15)->withQueryString(), 'filters' => ['q' => $query]]);
+        return Inertia::render('Workspace', ['groups' => $section === 'classrooms' ? ClassGroup::where('teacher_id', $owner)->orderBy('name')->get(['id', 'name']) : [], 'preview' => $section === 'groups' ? $request->session()->get('preview') : null, 'section' => $section, 'items' => $model->latest()->paginate(15)->withQueryString(), 'filters' => ['q' => $query]]);
     }
 
     public function room(Classroom $classroom)

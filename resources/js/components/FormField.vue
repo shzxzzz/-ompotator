@@ -11,7 +11,7 @@ defineProps<{ id: string; label: string; error?: string; hint?: string }>();
       :class="{ 'field-error': error }"
       :role="error ? 'alert' : undefined"
     >
-      {{ error || hint || "\u00a0" }}
+      {{ error || hint }}
     </p>
   </div>
 </template>

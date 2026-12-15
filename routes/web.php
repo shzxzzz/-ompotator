@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\GroupController;
+use App\Http\Controllers\RoomController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -21,3 +23,19 @@ Route::middleware(['auth', 'teacher.session'])->group(function () {
     Route::get('/api/classrooms/{classroom}', [WorkspaceController::class, 'room']);
     Route::get('/api/groups/{group}', [WorkspaceController::class, 'group']);
 });
+
+Route::middleware(['auth', 'teacher.session'])->group(function () {
+    Route::post('/groups', [GroupController::class, 'save']);
+    Route::patch('/groups/{group}', [GroupController::class, 'save']);
+    Route::get('/groups/{group}', [GroupController::class, 'show']);
+    Route::post('/groups/{group}/students', [GroupController::class, 'student']);
+    Route::patch('/groups/{group}/students/{student}', [GroupController::class, 'student']);
+    Route::get('/roster/example', [GroupController::class, 'example']);
+    Route::post('/roster/preview', [GroupController::class, 'preview']);
+    Route::post('/roster/import', [GroupController::class, 'commit'])->block(15, 10);
+    Route::post('/classrooms', [RoomController::class, 'create']);
+    Route::get('/classrooms/{room}', [RoomController::class, 'show']);
+    Route::post('/classrooms/{room}/transfer/{ticket}', [RoomController::class, 'decide']);
+});
+Route::get('/join/{room:public_code}', [RoomController::class, 'guest']);
+Route::post('/join/{room:public_code}', [RoomController::class, 'join'])->middleware('throttle:guest-entry');

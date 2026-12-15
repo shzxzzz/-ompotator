@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { Head, Link, router } from "@inertiajs/vue3";
 import { BookOpen, Users, Files, ClipboardList, Archive, Search, X } from "@lucide/vue";
+import WorkspaceActions from "@/components/WorkspaceActions.vue";
 import AppShell from "@/layouts/AppShell.vue";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,16 @@ interface Pagination {
   last_page: number;
   links: { url: string | null; label: string; active: boolean }[];
 }
-const props = defineProps<{ section: Section; items: Pagination; filters: { q: string } }>();
+const props = defineProps<{
+  groups: { id: number; name: string }[];
+  preview: {
+    key: string;
+    rows: { line: number; name: string; group: string; duplicate: boolean; error: string | null }[];
+  } | null;
+  section: Section;
+  items: Pagination;
+  filters: { q: string };
+}>();
 const sections = {
   classrooms: {
     title: "Занятия",
@@ -109,16 +119,24 @@ function pageLabel(label: string) {
 </script>
 <template>
   <Head :title="config.title" /><AppShell
-    ><header class="page-heading">
+    ><header class="page-heading ticket">
       <div>
         <h1>{{ config.title }}</h1>
         <p>{{ config.subtitle }}</p>
       </div>
-      <span class="section-count"
-        >{{ items.total }} {{ section === "classrooms" ? "активных" : "всего" }}</span
-      >
+      <div class="graph" aria-hidden="true"></div>
+      <div class="section-count">
+        <strong>{{ items.total }}</strong>
+        <span>{{ filters.q ? "Найдено" : section === "classrooms" ? "Активных" : "Всего" }}</span>
+      </div>
     </header>
     <section :aria-label="config.title">
+      <WorkspaceActions
+        v-if="section === 'groups' || section === 'classrooms'"
+        :section="section"
+        :groups="groups"
+        :preview="preview"
+      />
       <form class="list-toolbar" role="search" @submit.prevent="applySearch()">
         <div class="search-field">
           <Search aria-hidden="true" /><Input
@@ -127,7 +145,7 @@ function pageLabel(label: string) {
             type="search"
             name="q"
             :aria-label="`Поиск: ${config.title.toLowerCase()}`"
-            placeholder="Поиск по названию"
+            :placeholder="section === 'questions' ? 'Поиск по тексту' : 'Поиск по названию'"
             maxlength="100"
           />
         </div>
@@ -164,7 +182,14 @@ function pageLabel(label: string) {
         </thead>
         <tbody>
           <tr v-for="item in items.data" :key="item.id">
-            <td>{{ item.title || item.name || item.text }}</td>
+            <td>
+              <Link
+                v-if="section === 'groups' || section === 'classrooms'"
+                class="detail-link"
+                :href="'/' + section + '/' + item.id"
+                >{{ item.title || item.name }} <span aria-hidden="true">›</span></Link
+              ><template v-else>{{ item.title || item.name || item.text }}</template>
+            </td>
             <td v-if="section === 'questions' || section === 'tests' || section === 'archive'">
               {{ typeNames[item.type || item.mode || item.status || ""] || "" }}
             </td>

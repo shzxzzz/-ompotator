@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { Link, usePage } from "@inertiajs/vue3";
-import { Menu, X, LogOut, Settings2 } from "@lucide/vue";
+import { Menu, X, LogOut } from "@lucide/vue";
 import Brand from "@/components/Brand.vue";
 import { Button } from "@/components/ui/button";
 import type { SharedProps } from "@/types";
 const page = usePage<SharedProps>();
+const initials = computed(() =>
+  page.props.auth.user?.name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join("")
+    .toUpperCase(),
+);
 const menuOpen = ref(false);
 const activePath = computed(() => page.url.split("?")[0]);
 const links = [
@@ -43,7 +52,9 @@ const links = [
           v-for="item in links"
           :key="item.href"
           :href="item.href"
-          :aria-current="activePath === item.href ? 'page' : undefined"
+          :aria-current="
+            activePath === item.href || activePath.startsWith(item.href + '/') ? 'page' : undefined
+          "
           @click="menuOpen = false"
           >{{ item.label }}</Link
         >
@@ -51,15 +62,12 @@ const links = [
       <div class="account-nav">
         <Link
           href="/profile"
+          :title="page.props.auth.user?.name"
           class="profile-link"
           :aria-current="activePath === '/profile' ? 'page' : undefined"
-          ><span class="profile-initial" aria-hidden="true">{{
-            page.props.auth.user?.name.slice(0, 1)
-          }}</span
-          ><span class="profile-name">{{ page.props.auth.user?.name }}</span
-          ><Settings2 class="profile-icon" aria-hidden="true" /><span class="sr-only"
-            >Профиль</span
-          ></Link
+          ><span class="profile-initial" aria-hidden="true">{{ initials }}</span
+          ><span class="sr-only">{{ page.props.auth.user?.name }}</span
+          ><span class="sr-only">Профиль</span></Link
         ><Link
           href="/logout"
           method="post"
