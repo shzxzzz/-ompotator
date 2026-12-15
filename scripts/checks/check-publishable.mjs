@@ -21,12 +21,15 @@ export function isLocalOnly(file){
         || name==='auth.json'
         || /\.(?:pem|key|p12|pfx|sqlite|sqlite3|db)(?:-(?:wal|shm|journal))?$/.test(name)
         || normalized.startsWith('public/build/')
-        || normalized.startsWith('storage/');
+        || normalized==='public/hot'
+        || normalized.startsWith('public/storage/')
+        || (normalized.startsWith('bootstrap/cache/')&&name!=='.gitignore')
+        || (normalized.startsWith('storage/')&&name!=='.gitignore');
 }
 
 if(process.argv.includes('--self-test')){
-    const forbidden=['AGENTS.md','agents.MD','TZ_Student_Classroom.md','ROADMAP.md','TECH_STACK.md','README.md','docs/checks/result.json','design/classroom-demo.html','.hallmark/log.json','.agents/task.yaml','.codex/settings.json','.github/instructions/check.txt','notes.txt','.env','database/database.sqlite-wal','.tools/php/php.exe'];
-    const allowed=['app/Models/User.php','resources/js/Pages/Classroom.vue','resources/css/app.css','database/migrations/create_rooms.php','tests/Feature/AccessTest.php','scripts/checks/check-publishable.mjs','composer.json','composer.lock','package.json','package-lock.json','vite.config.ts','.github/workflows/checks.yml','.gitignore','.gitattributes','.env.example','resources/fonts/LICENSE.txt'];
+    const forbidden=['AGENTS.md','agents.MD','TZ_Student_Classroom.md','ROADMAP.md','TECH_STACK.md','README.md','docs/checks/result.json','design/classroom-demo.html','.hallmark/log.json','.agents/task.yaml','.codex/settings.json','.github/instructions/check.txt','notes.txt','.env','database/database.sqlite-wal','.tools/php/php.exe','storage/framework/sessions/example','bootstrap/cache/config.php','public/hot','public/storage/photo.png'];
+    const allowed=['app/Models/User.php','resources/js/Pages/Classroom.vue','resources/css/app.css','database/migrations/create_rooms.php','tests/Feature/AccessTest.php','scripts/checks/check-publishable.mjs','composer.json','composer.lock','package.json','package-lock.json','vite.config.ts','.github/workflows/checks.yml','.gitignore','.gitattributes','.env.example','resources/fonts/LICENSE.txt','storage/framework/sessions/.gitignore','bootstrap/cache/.gitignore'];
     for(const file of forbidden)if(!isLocalOnly(file))throw Error('Local-only file accepted: '+file);
     for(const file of allowed)if(isLocalOnly(file))throw Error('Required source rejected: '+file);
     console.log(`Publication rules: ${forbidden.length+allowed.length} cases passed.`);

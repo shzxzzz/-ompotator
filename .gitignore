@@ -19,10 +19,9 @@ auth.json
 /bootstrap/cache/*.php
 
 # Local application state, personal data and exports
-/storage/logs/**
-/storage/framework/**
-/storage/app/private/**
-/storage/app/public/**
+/storage/**
+!/storage/**/
+!/storage/**/.gitignore
 /storage/app/exports/**
 /storage/app/imports/**
 /storage/app/backups/**
