@@ -15,7 +15,22 @@ export type AttendanceRow = Mark & {
   extra: boolean;
   recent: boolean;
 };
+export type Reason = { id: number; label: string; revision: number };
+type Entry = { id: number; reason: string; state: "called" | "waiting" };
+type Person = Entry & { name: string; group: string };
+export type RoomQueue = {
+  open: boolean;
+  epoch: number;
+  reasons: Reason[];
+  waiting?: Person[];
+  called?: Person | null;
+  version?: number;
+  mine?: (Entry & { position: number }) | null;
+  revision?: number;
+  notice?: "finished" | "skipped" | null;
+};
 type Snapshot = {
+  queue: RoomQueue | null;
   version: number;
   epoch: number;
   open: boolean;
@@ -38,6 +53,8 @@ export function useAttendance(config: LiveConfig) {
   const path = location.pathname.replace(/\/$/, "") + "/attendance";
   const state = ref<Snapshot>(),
     saving = ref(false),
+    queueBusy = ref(false),
+    queueError = ref(""),
     problem = ref(""),
     online = ref(navigator.onLine),
     live = ref(false);
@@ -60,8 +77,8 @@ export function useAttendance(config: LiveConfig) {
     window.clearTimeout(timer);
     if (!stopped) timer = window.setTimeout(refresh, live.value && online.value ? 6500 : 1200);
   }
-  async function request(payload?: Record<string, unknown>) {
-    const response = await fetch(path, {
+  async function request(payload?: Record<string, unknown>, queue = false) {
+    const response = await fetch(queue ? path + "/queue" : path, {
       method: payload ? "POST" : "GET",
       headers: {
         Accept: "application/json",
@@ -81,7 +98,7 @@ export function useAttendance(config: LiveConfig) {
     }
     if (!response.ok) {
       if (response.status === 409 || response.status === 422) {
-        problem.value = (await response.json()).message;
+        (queue ? queueError : problem).value = (await response.json()).message;
         void refresh();
         return;
       }
@@ -123,6 +140,22 @@ export function useAttendance(config: LiveConfig) {
       void refresh();
     } finally {
       saving.value = false;
+    }
+  }
+  async function sendQueue(payload: Record<string, unknown>) {
+    if (!state.value || queueBusy.value || !online.value || stopped) return false;
+    queueBusy.value = true;
+    queueError.value = "";
+    try {
+      await request(payload, true);
+      return !stopped && !queueError.value;
+    } catch {
+      online.value = false;
+      queueError.value = "Нет подтверждения. Проверьте очередь после подключения.";
+      void refresh();
+      return false;
+    } finally {
+      queueBusy.value = false;
     }
   }
   function offline() {
@@ -186,5 +219,16 @@ export function useAttendance(config: LiveConfig) {
       });
   });
   onUnmounted(shutdown);
-  return { state, connection, saving, problem, online, save, refresh };
+  return {
+    state,
+    sendQueue,
+    queueBusy,
+    queueError,
+    connection,
+    saving,
+    problem,
+    online,
+    save,
+    refresh,
+  };
 }

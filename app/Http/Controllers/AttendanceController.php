@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Classroom;
 use App\Models\ClassroomRoster;
 use App\Models\Participant;
+use App\Services\ClassroomQueue;
 use App\Services\RoomUpdates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -58,6 +59,22 @@ class AttendanceController
         }, 5);
 
         return response()->json($state)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function queue(Request $request, Classroom $room)
+    {
+        $state = DB::transaction(function () use ($request, $room) {
+            // Reserve the SQLite writer before reading the ordering and session generation.
+            DB::update('UPDATE classrooms SET queue_version=queue_version WHERE id=?', [$room->id]);
+            $room->refresh();
+            $actor = $this->actor($request, $room);
+            abort_unless($room->status === 'active', 409, 'Занятие завершено.');
+            (new ClassroomQueue($room))->apply($request, $actor);
+
+            return $this->snapshot($room, $actor);
+        }, 5);
+
+        return response()->json($state)->header('Cache-Control', 'no-store');
     }
 
     public function write(Request $request, Classroom $room)
@@ -121,6 +138,7 @@ class AttendanceController
     private function snapshot(Classroom $room, ?Participant $actor): array
     {
         $state = ['open' => $room->status === 'active' && (bool) $room->attendance_open, 'closed' => $room->status !== 'active', 'epoch' => $room->attendance_epoch, 'version' => $room->version];
+        $state['queue'] = (new ClassroomQueue($room))->snapshot($actor);
         $marks = DB::table('attendance_marks')->where('classroom_id', $room->id);
         if ($actor) {
             return $state + ['mine' => $this->status($marks->where('participant_id', $actor->id)->first())];

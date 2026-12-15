@@ -45,6 +45,7 @@ foreach (['teacher' => '/classrooms/{room}/attendance', 'guest' => '/join/{room:
     Route::prefix($path)->name($role.'.attendance.')->middleware($role === 'teacher' ? ['auth', 'teacher.session'] : [])->group(function () {
         Route::get('/', [AttendanceController::class, 'read'])->name('read');
         Route::post('/', [AttendanceController::class, 'write'])->name('write');
+        Route::post('/queue', [AttendanceController::class, 'queue'])->name('queue');
         Route::post('/subscribe', [AttendanceController::class, 'subscribe'])->name('subscribe');
     });
 }

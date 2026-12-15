@@ -13,6 +13,7 @@ import {
   CalendarDays,
   Clock3,
 } from "@lucide/vue";
+import QueuePanel from "@/components/QueuePanel.vue";
 import AppShell from "@/layouts/AppShell.vue";
 import { Button } from "@/components/ui/button";
 const props = defineProps<{
@@ -38,9 +39,19 @@ const props = defineProps<{
 }>();
 const dialog = ref<HTMLDialogElement>(),
   copied = ref(false);
-const { state, connection, saving, online, problem, save, refresh } = useAttendance(
-  props.room.live,
-);
+const {
+  state,
+  queueBusy,
+  queueError,
+  sendQueue,
+  connection,
+  saving,
+  online,
+  problem,
+  save,
+  refresh,
+} = useAttendance(props.room.live);
+const panel = ref("attendance");
 const search = ref(""),
   filter = ref("all");
 const listView = ref(false);
@@ -139,7 +150,15 @@ function decide(id: number, accept: boolean) {
         ><Button variant="outline" @click="decide(t.id, false)">Отклонить</Button>
       </div>
     </section>
-    <div class="room-layout">
+    <nav class="room-tabs" aria-label="Раздел занятия">
+      <button :aria-pressed="panel === 'attendance'" @click="panel = 'attendance'">
+        Посещаемость
+      </button>
+      <button :aria-pressed="panel === 'queue'" @click="panel = 'queue'">
+        Очередь · {{ state?.queue?.waiting?.length ?? 0 }}
+      </button>
+    </nav>
+    <div class="room-layout" :class="{ 'show-queue': panel === 'queue' }">
       <section class="journal">
         <div class="check-head">
           <h2><UserRoundCheck :size="21" />Посещаемость</h2>
@@ -244,13 +263,15 @@ function decide(id: number, accept: boolean) {
           </div>
         </template>
       </section>
-      <aside class="paper stack">
-        <h2>На занятии</h2>
-        <p>Вход {{ room.mode === "free" ? "со свободным вводом" : "по списку" }}</p>
-        <p v-if="state">{{ state.open ? "Отметка открыта" : "Отметка закрыта" }}</p>
-        <p>Тест ещё не начат</p>
-        <p>Быстрых вопросов нет</p>
-        <p>Очередь закрыта</p>
+      <aside>
+        <small v-if="!online || !state" role="status">{{ connection }}</small>
+        <QueuePanel
+          v-if="state?.queue"
+          :q="state.queue"
+          :busy="queueBusy || !online"
+          :error="queueError"
+          :send="sendQueue"
+        />
       </aside>
     </div>
   </AppShell>

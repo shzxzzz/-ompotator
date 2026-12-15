@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import QueuePanel from "@/components/QueuePanel.vue";
 import { CircleCheck } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { useAttendance, type LiveConfig } from "@/lib/useAttendance";
 const props = defineProps<{ config: LiveConfig }>();
-const { state, connection, online, saving, problem, save } = useAttendance(props.config);
+const { state, queueBusy, queueError, sendQueue, connection, online, saving, problem, save } =
+  useAttendance(props.config);
 </script>
 <template>
   <section class="paper stack checkin" aria-label="Посещаемость">
@@ -24,4 +26,11 @@ const { state, connection, online, saving, problem, save } = useAttendance(props
     <p v-else-if="state">Отметка закрыта</p>
     <p v-if="problem" role="alert">{{ problem }}</p>
   </section>
+  <QueuePanel
+    v-if="state?.queue"
+    :q="state.queue"
+    :busy="queueBusy || !online"
+    :error="queueError"
+    :send="sendQueue"
+  />
 </template>

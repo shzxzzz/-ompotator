@@ -60,8 +60,7 @@ watch(
       <StudentAttendance :config="room.live" />
       <p>Тест ещё не начат</p>
       <p>Быстрых вопросов нет</p>
-      <p>Очередь закрыта</p></template
-    >
+    </template>
     <form v-else class="stack" @submit.prevent="submit">
       <h2>Вход на занятие</h2>
       <p v-if="state === 'rejected'">Перенос отклонён. Проверьте выбранное имя.</p>
