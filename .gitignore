@@ -1,0 +1,77 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+auth.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Installed dependencies and generated assets
+/.tools/
+/.cache/
+/vendor/
+/node_modules/
+/public/build/
+/public/hot
+/public/storage
+/bootstrap/cache/*.php
+
+# Local application state, personal data and exports
+/storage/logs/**
+/storage/framework/**
+/storage/app/private/**
+/storage/app/public/**
+/storage/app/exports/**
+/storage/app/imports/**
+/storage/app/backups/**
+/backups/
+/exports/
+/imports/
+
+# SQLite databases and journals
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+
+# Temporary files and test caches
+*.log
+*.tmp
+.phpunit.result.cache
+/.phpunit.cache/
+/coverage/
+/test-results/
+/playwright-report/
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+
+# Local instructions, project documents, reports and prototypes: never publish
+*.[mM][dD]
+*.[mM][dD][xX]
+*.txt
+!LICENSE.txt
+!COPYING.txt
+!NOTICE.txt
+/docs/
+/design/
+/reports/
+/artifacts/
+.hallmark/
+.agents/
+.codex/
+.claude/
+.cursor/
+.windsurf/
+.continue/
+.skills/
+/skills/
+/.mcp.json
+/.github/agents/
+/.github/instructions/
+/.github/prompts/
