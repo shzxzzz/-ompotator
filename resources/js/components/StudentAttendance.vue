@@ -1,0 +1,27 @@
+<script setup lang="ts">
+import { CircleCheck } from "@lucide/vue";
+import { Button } from "@/components/ui/button";
+import { useAttendance, type LiveConfig } from "@/lib/useAttendance";
+const props = defineProps<{ config: LiveConfig }>();
+const { state, connection, online, saving, problem, save } = useAttendance(props.config);
+</script>
+<template>
+  <section class="paper stack checkin" aria-label="Посещаемость">
+    <div class="check-head">
+      <h2>Посещаемость</h2>
+      <small role="status" :class="{ connected: online }">{{ connection }}</small>
+    </div>
+    <p v-if="state?.closed">Занятие завершено</p>
+    <p v-else-if="state?.mine?.present" class="confirmed" role="status">
+      <CircleCheck />Вы на паре · {{ state.mine.time }}
+    </p>
+    <Button
+      v-else-if="state?.open && state.mine"
+      :disabled="saving || !online"
+      @click="save({ epoch: state.epoch, revision: state.mine.revision })"
+      >{{ saving ? "Сохраняем…" : "Я на паре" }}</Button
+    >
+    <p v-else-if="state">Отметка закрыта</p>
+    <p v-if="problem" role="alert">{{ problem }}</p>
+  </section>
+</template>

@@ -1,11 +1,23 @@
 <script setup lang="ts">
-import { Head, Link, router, usePoll } from "@inertiajs/vue3";
-import { ref } from "vue";
-import { Link2, UsersRound, CalendarDays, Clock3 } from "@lucide/vue";
+import { Head, Link, router } from "@inertiajs/vue3";
+import { computed, ref } from "vue";
+import { useAttendance, type LiveConfig } from "@/lib/useAttendance";
+import {
+  Check,
+  CirclePlay,
+  CircleStop,
+  Search,
+  UserRoundCheck,
+  Link2,
+  UsersRound,
+  CalendarDays,
+  Clock3,
+} from "@lucide/vue";
 import AppShell from "@/layouts/AppShell.vue";
 import { Button } from "@/components/ui/button";
 const props = defineProps<{
   room: {
+    live: LiveConfig;
     id: number;
     title: string;
     url: string;
@@ -26,7 +38,36 @@ const props = defineProps<{
 }>();
 const dialog = ref<HTMLDialogElement>(),
   copied = ref(false);
-usePoll(4000, { only: ["people", "pending", "room"] });
+const { state, connection, saving, online, problem, save, refresh } = useAttendance(
+  props.room.live,
+);
+const search = ref(""),
+  filter = ref("all");
+const listView = ref(false);
+const allRows = computed(() => state.value?.rows ?? []);
+const separateList = computed(
+  () => props.room.mode === "free" && allRows.value.some((p) => p.target === "seat"),
+);
+const rows = computed(() =>
+  separateList.value
+    ? allRows.value.filter((p) => (p.target === "seat") === listView.value)
+    : allRows.value,
+);
+const count = computed(() => rows.value.filter((p) => p.present).length);
+const visible = computed(() =>
+  rows.value.filter(
+    (p) =>
+      (filter.value === "all" || (filter.value === "yes") === p.present) &&
+      (p.name + " " + p.group).toLowerCase().includes(search.value.trim().toLowerCase()),
+  ),
+);
+const waiting = computed(() => state.value?.pending ?? props.pending);
+function person(id: number) {
+  return (
+    allRows.value.find((r) => r.participant === id)?.name ??
+    props.people.find((p) => p.id === id)?.name_snapshot
+  );
+}
 async function copy() {
   try {
     await navigator.clipboard.writeText(props.room.url);
@@ -40,7 +81,12 @@ function decide(id: number, accept: boolean) {
   router.post(
     "/classrooms/" + props.room.id + "/transfer/" + id,
     { accept },
-    { preserveScroll: true },
+    {
+      preserveScroll: true,
+      onSuccess: () => {
+        void refresh();
+      },
+    },
   );
 }
 </script>
@@ -83,10 +129,10 @@ function decide(id: number, accept: boolean) {
         Ссылка работает на этом компьютере. Для телефона откройте кабинет через доступный ему адрес.
       </p>
     </dialog>
-    <section v-for="t in room.closed ? [] : pending" :key="t.id" class="notice spread">
+    <section v-for="t in room.closed ? [] : waiting" :key="t.id" class="notice spread">
       <span
-        >Перенос № {{ t.id }} · {{ people.find((p) => p.id === t.participant_id)?.name_snapshot }}.
-        Сверьте номер со студентом. Прежняя сессия завершится.</span
+        >Перенос № {{ t.id }} · {{ person(t.participant_id) }}. Сверьте номер со студентом. Прежняя
+        сессия завершится.</span
       >
       <div class="tools">
         <Button @click="decide(t.id, true)">Подтвердить</Button
@@ -94,24 +140,114 @@ function decide(id: number, accept: boolean) {
       </div>
     </section>
     <div class="room-layout">
-      <section>
-        <h2>Участники · {{ people.length }}</h2>
-        <p v-if="!people.length" class="empty-state">
-          Покажите студентам QR-код или отправьте ссылку.
-        </p>
-        <div v-for="p in people" :key="p.id" class="spread student-row">
-          <span
-            >{{ p.name_snapshot }} <small v-if="p.added_manually">Нет в списке</small> <small
-              v-if="p.duplicate"
-              >Возможный дубликат</small
-            ></span
-          ><span>{{ p.group_snapshot }}</span>
+      <section class="journal">
+        <div class="check-head">
+          <h2><UserRoundCheck :size="21" />Посещаемость</h2>
+          <small role="status" :class="{ connected: online }">{{ connection }}</small>
         </div>
+        <template v-if="state">
+          <div v-if="separateList" class="stack">
+            <label
+              >Показать
+              <select v-model="listView" class="rounded-lg border p-2">
+                <option :value="false">Вошедшие в комнату</option>
+                <option :value="true">Список группы</option>
+              </select>
+            </label>
+            <small
+              >При свободном входе отметки участников и ручные отметки в списке учитываются
+              отдельно. Совпадения ФИО не объединяются.</small
+            >
+          </div>
+          <div class="check-head summary">
+            <div class="meter">
+              <strong>{{ count }} <span>/ {{ rows.length }}</span></strong>
+              <div>
+                <small>Отметились</small>
+                <div class="ticks" aria-hidden="true">
+                  <i
+                    v-for="i in Math.min(32, rows.length)"
+                    :key="i"
+                    :class="{
+                      filled: i <= Math.round((count * Math.min(32, rows.length)) / rows.length),
+                    }"
+                  />
+                </div>
+              </div>
+            </div>
+            <Button
+              v-if="!state.closed"
+              :variant="state.open ? 'outline' : 'default'"
+              :disabled="saving || !online"
+              @click="save({ open: !state.open, epoch: state.epoch })"
+              ><CircleStop v-if="state.open" /><CirclePlay v-else />{{
+                state.open ? "Завершить отметку" : "Начать отметку"
+              }}</Button
+            >
+          </div>
+          <p v-if="problem" role="alert">{{ problem }}</p>
+          <div class="check-filters">
+            <label class="search-field"
+              ><Search aria-hidden="true" /><input
+                v-model="search"
+                type="search"
+                aria-label="Поиск по ФИО или группе"
+                placeholder="Найти студента" /></label
+            ><select v-model="filter" aria-label="Фильтр отметок">
+              <option value="all">Все студенты</option>
+              <option value="yes">Отметились</option>
+              <option value="no">Без отметки</option>
+            </select>
+          </div>
+          <p class="empty-state" v-if="!visible.length">
+            {{
+              rows.length
+                ? "Никого не нашли. Измените поиск или фильтр."
+                : "Покажите студентам QR-код или отправьте ссылку."
+            }}
+          </p>
+          <div v-for="p in visible" :key="p.target + p.id" class="journal-row">
+            <span class="initials" aria-hidden="true">{{
+              p.name
+                .split(" ")
+                .slice(0, 2)
+                .map((s) => s.charAt(0))
+                .join("")
+                .toUpperCase()
+            }}</span>
+            <div class="journal-name">
+              {{ p.name
+              }}<small
+                >{{ p.group }}<template v-if="p.extra"> · Нет в списке</template
+                ><template v-if="p.duplicate"> · Возможный дубликат № {{ p.id }}</template
+                ><template v-if="separateList && listView"> · По списку</template
+                ><template v-else-if="!p.participant"> · Не вошёл</template
+                ><template v-else>{{
+                  p.recent ? " · На связи" : " · Давно нет связи"
+                }}</template></small
+              >
+            </div>
+            <button
+              class="mark"
+              :disabled="saving || !online || state.closed"
+              :aria-pressed="p.present"
+              :title="p.present ? 'Снять отметку' : 'Поставить отметку'"
+              :aria-label="(p.present ? 'Снять отметку, ' : 'Отметить, ') + p.name"
+              @click="
+                save({ target: p.target, id: p.id, present: !p.present, revision: p.revision })
+              "
+            >
+              <span><Check v-if="p.present" :size="15" /></span
+              >{{ p.present ? "На паре" : "Нет отметки" }}
+            </button>
+            <time>{{ p.time ?? "—" }}</time>
+          </div>
+        </template>
       </section>
       <aside class="paper stack">
         <h2>На занятии</h2>
         <p>Вход {{ room.mode === "free" ? "со свободным вводом" : "по списку" }}</p>
-        <p>Отметка закрыта</p>
+        <p v-if="state">{{ state.open ? "Отметка открыта" : "Отметка закрыта" }}</p>
         <p>Тест ещё не начат</p>
         <p>Быстрых вопросов нет</p>
         <p>Очередь закрыта</p>

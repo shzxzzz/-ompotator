@@ -14,6 +14,6 @@ class Classroom extends Model
 
     protected function casts(): array
     {
-        return ['attendance_open' => 'boolean', 'queue_open' => 'boolean', 'ended_at' => 'datetime'];
+        return ['attendance_epoch' => 'integer', 'version' => 'integer', 'attendance_open' => 'boolean', 'queue_open' => 'boolean', 'ended_at' => 'datetime'];
     }
 }

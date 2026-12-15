@@ -936,3 +936,205 @@ input::file-selector-button {
 .sheet input[type="file"] {
   font-size: 13px;
 }
+
+.journal {
+  min-width: 0;
+}
+.check-head,
+.journal h2,
+.check-filters,
+.journal-row,
+.meter,
+.confirmed,
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.check-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.check-head small,
+.journal small,
+.journal time {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  display: block;
+}
+.check-head .connected,
+.confirmed,
+.mark[aria-pressed="true"] {
+  color: #37644c;
+}
+.journal > .check-head:first-child {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.journal h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.summary {
+  padding-block: 22px;
+}
+.meter strong {
+  font-size: 33px;
+  letter-spacing: -0.05em;
+  line-height: 1.2;
+}
+.meter strong span {
+  font-size: 19px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.ticks {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+  max-width: 180px;
+}
+.ticks i {
+  width: 6px;
+  border-radius: 2px;
+  height: 15px;
+  background: #ede9e4;
+}
+.ticks .filled {
+  background: #b88c69;
+}
+.check-filters {
+  margin-bottom: 12px;
+}
+.check-filters input,
+.check-filters select {
+  border-radius: 10px;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  width: auto;
+}
+.check-filters input {
+  width: 100%;
+  border: 0;
+  padding-left: 40px;
+}
+.journal-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.journal-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-weight: 590;
+}
+.journal-name small {
+  font-weight: 500;
+}
+.initials {
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #f1e4d8;
+  color: #684c38;
+  font-size: 12px;
+  font-weight: 620;
+}
+.journal-row:nth-child(even) .initials {
+  background: #e6ece9;
+  color: #476357;
+}
+.mark {
+  min-height: 44px;
+  width: 144px;
+  border-radius: 10px;
+  padding: 6px;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.mark:hover {
+  background: #f8f6f3;
+}
+.mark span {
+  border: 1px solid var(--input);
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+}
+.mark[aria-pressed="true"] span {
+  background: #dfede4;
+  border-color: transparent;
+}
+.journal time {
+  width: 46px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .journal > .check-head:first-child {
+    gap: 6px;
+  }
+  .journal h2 {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .check-head small,
+  .journal small,
+  .journal time {
+    font-size: 11px;
+  }
+  .meter strong {
+    font-size: 25px;
+  }
+  .meter strong span {
+    font-size: 15px;
+  }
+  .ticks {
+    max-width: 70px;
+    gap: 1px;
+  }
+  .meter {
+    gap: 7px;
+  }
+  .summary button {
+    font-size: 11px;
+    padding-inline: 9px;
+    gap: 4px;
+  }
+  .check-filters {
+    gap: 8px;
+  }
+  .check-filters :is(input, select) {
+    font-size: 12px;
+  }
+  .check-filters select {
+    max-width: 42%;
+    padding: 0 5px;
+  }
+  .journal-row {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .mark {
+    width: 104px;
+    gap: 4px;
+    font-size: 11px;
+    padding: 0;
+  }
+  .mark span {
+    width: 17px;
+    height: 17px;
+  }
+  .initials {
+    display: none;
+  }
+  .journal time {
+    width: 36px;
+  }
+}

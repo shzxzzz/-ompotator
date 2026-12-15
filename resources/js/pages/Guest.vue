@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Head, useForm, usePoll } from "@inertiajs/vue3";
 import { computed, ref, watch } from "vue";
+import StudentAttendance from "@/components/StudentAttendance.vue";
+import type { LiveConfig } from "@/lib/useAttendance";
 import Brand from "@/components/Brand.vue";
 import { Button } from "@/components/ui/button";
 const props = defineProps<{
-  room: { title: string; groups: string[]; mode: string; date: string };
+  room: { live: LiveConfig; title: string; groups: string[]; mode: string; date: string };
   state: string;
   ticket: number | null;
   me: { name: string; group: string } | null;
@@ -30,7 +32,7 @@ const { start, stop } = usePoll(
 watch(
   () => props.state,
   (s) => {
-    if (["pending", "active"].includes(s)) start();
+    if (s === "pending") start();
     else stop();
   },
   { immediate: true },
@@ -55,7 +57,7 @@ watch(
     <template v-else-if="me"
       ><h2>{{ me.name }}</h2>
       <p>{{ me.group }} · Вы в комнате</p>
-      <p class="notice">Отметка закрыта. Вход сам по себе не засчитывает посещение.</p>
+      <StudentAttendance :config="room.live" />
       <p>Тест ещё не начат</p>
       <p>Быстрых вопросов нет</p>
       <p>Очередь закрыта</p></template

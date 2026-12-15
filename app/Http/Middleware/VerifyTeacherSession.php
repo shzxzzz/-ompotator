@@ -25,7 +25,9 @@ class VerifyTeacherSession
 
             return redirect('/login')->with('status', 'Сессия завершена. Войдите снова.');
         }
-        $session->put('teacher_last_activity', now()->timestamp);
+        if (! $request->routeIs('teacher.attendance.read', 'teacher.attendance.subscribe')) {
+            $session->put('teacher_last_activity', now()->timestamp);
+        }
 
         return $next($request);
     }

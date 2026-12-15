@@ -8,6 +8,7 @@ use App\Models\ClassroomGroup;
 use App\Models\ClassroomRoster;
 use App\Models\Participant;
 use App\Models\RosterStudent;
+use App\Services\RoomUpdates;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\SvgWriter;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class RoomController
 
     private function info(Classroom $room): array
     {
-        return ['title' => $room->title, 'mode' => $room->admission_mode, 'date' => $room->created_at->timezone('Europe/Moscow')->format('d.m.Y H:i'), 'groups' => ClassroomGroup::where('classroom_id', $room->id)->pluck('group_name_snapshot')];
+        return ['live' => RoomUpdates::settings($room), 'title' => $room->title, 'mode' => $room->admission_mode, 'date' => $room->created_at->timezone('Europe/Moscow')->format('d.m.Y H:i'), 'groups' => ClassroomGroup::where('classroom_id', $room->id)->pluck('group_name_snapshot')];
     }
 
     public function show(Classroom $room)
@@ -77,12 +78,14 @@ class RoomController
             $target = DB::table('guest_sessions')->where('id', $ticket);
             if (! $request->boolean('accept')) {
                 $target->update(['state' => 'rejected', 'updated_at' => now()]);
+                RoomUpdates::changed($room);
 
                 return;
             }
             $p->increment('session_generation');
             DB::table('guest_sessions')->where('participant_id', $p->id)->whereIn('state', ['active', 'pending'])->where('id', '!=', $ticket)->update(['state' => 'revoked', 'revoked_at' => now(), 'updated_at' => now()]);
             $target->update(['state' => 'active', 'generation' => $p->session_generation, 'expires_at' => now()->addDays(365), 'updated_at' => now()]);
+            RoomUpdates::changed($room);
         }, 5);
 
         return back();
@@ -158,6 +161,10 @@ class RoomController
             }
             $pending = $p !== null;
             $p ??= Participant::create(['classroom_id' => $room->id, 'classroom_roster_id' => $seat, 'name_snapshot' => $name, 'group_snapshot' => $group, 'added_manually' => $listed && $seat === null, 'session_generation' => 1, 'last_seen_at' => now()]);
+            if (! $pending && $seat !== null) {
+                DB::table('attendance_marks')->where('classroom_id', $room->id)->where('classroom_roster_id', $seat)->update(['participant_id' => $p->id]);
+            }
+            RoomUpdates::changed($room);
             DB::table('guest_sessions')->insert(['participant_id' => $p->id, 'generation' => $p->session_generation, 'token_hash' => hash('sha256', $token), 'state' => $pending ? 'pending' : 'active', 'expires_at' => $pending ? now()->addMinutes(10) : now()->addDays(365), 'created_at' => now(), 'updated_at' => now()]);
         }, 5);
 

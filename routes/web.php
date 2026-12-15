@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\WorkspaceController;
@@ -39,3 +40,11 @@ Route::middleware(['auth', 'teacher.session'])->group(function () {
 });
 Route::get('/join/{room:public_code}', [RoomController::class, 'guest']);
 Route::post('/join/{room:public_code}', [RoomController::class, 'join'])->middleware('throttle:guest-entry');
+
+foreach (['teacher' => '/classrooms/{room}/attendance', 'guest' => '/join/{room:public_code}/attendance'] as $role => $path) {
+    Route::prefix($path)->name($role.'.attendance.')->middleware($role === 'teacher' ? ['auth', 'teacher.session'] : [])->group(function () {
+        Route::get('/', [AttendanceController::class, 'read'])->name('read');
+        Route::post('/', [AttendanceController::class, 'write'])->name('write');
+        Route::post('/subscribe', [AttendanceController::class, 'subscribe'])->name('subscribe');
+    });
+}
