@@ -9,6 +9,7 @@ const props = defineProps<{
   runId: number;
   total: number;
   guided?: boolean;
+  quick?: boolean;
   noReturn: boolean;
   serverNow: number;
   online: boolean;
@@ -148,13 +149,14 @@ async function finish() {
 </script>
 <template>
   <div class="attempt stack">
-    <div class="check-head">
+    <div v-if="!quick" class="check-head">
       <small>Вопрос {{ task.position }} из {{ total }}</small>
       <strong v-if="task.deadline" class="run-time" :class="{ urgent: seconds <= 60 }"
         ><Clock3 :size="16" />{{ time }}</strong
       >
     </div>
     <progress
+      v-if="!quick"
       :value="task.answered"
       :max="total"
       :aria-label="'Отвечено ' + task.answered + ' из ' + total"
@@ -165,7 +167,7 @@ async function finish() {
       <label v-for="(answer, i) in task.options" :key="i" class="choice">
         <input
           :type="task.type === 'multiple' ? 'checkbox' : 'radio'"
-          name="response"
+          :name="'response-' + runId"
           :checked="Array.isArray(draft) ? draft.includes(i) : draft === i"
           :disabled="moving || expired"
           @change="pick(i)"
@@ -213,7 +215,10 @@ async function finish() {
         Очистить
       </button>
     </div>
-    <p v-if="guided" class="editor-hint">Следующий вопрос откроет преподаватель.</p>
+    <p v-if="quick" class="editor-hint">
+      Ответ можно менять до закрытия вопроса. Балл не входит в тест.
+    </p>
+    <p v-else-if="guided" class="editor-hint">Следующий вопрос откроет преподаватель.</p>
     <template v-else>
       <div class="run-nav">
         <Button

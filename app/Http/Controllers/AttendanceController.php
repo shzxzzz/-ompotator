@@ -72,7 +72,7 @@ class AttendanceController
                 $room->refresh();
                 $actor = $this->actor($request, $room);
                 abort_unless($room->status === 'active' || (! $actor && in_array($request->input('action'), ['grade', 'publish'], true)), 409, 'Занятие завершено.');
-                (new SelfPacedTests($room))->apply($request, $actor);
+                (new SelfPacedTests($room, $request->boolean('quick')))->apply($request, $actor);
 
                 return $this->snapshot($room, $actor);
             }, 5);
@@ -183,6 +183,7 @@ class AttendanceController
     {
         $state = ['open' => $room->status === 'active' && (bool) $room->attendance_open, 'closed' => $room->status !== 'active', 'epoch' => $room->attendance_epoch, 'version' => $room->version];
         $state['tests'] = (new SelfPacedTests($room))->view($actor);
+        $state['quick'] = (new SelfPacedTests($room, true))->view($actor);
         $state['queue'] = (new ClassroomQueue($room))->snapshot($actor);
         $marks = DB::table('attendance_marks')->where('classroom_id', $room->id);
         if ($actor) {

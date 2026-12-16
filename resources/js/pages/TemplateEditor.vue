@@ -141,7 +141,10 @@ function destroy() {
             Банк пока пуст. <Link class="detail-link" href="/questions/new">Добавить вопрос</Link>
           </p>
           <template v-if="form.method === 'fixed'">
-            <div v-if="form.items.length" class="picked">
+            <div v-if="questions.length || form.items.length" class="picked">
+              <p v-if="!form.items.length" class="editor-hint">
+                Выберите вопросы ниже. Здесь можно изменить их порядок.
+              </p>
               <div class="picked-line" v-for="(id, i) in form.items" :key="id">
                 <span>{{ i + 1 }}</span
                 ><span>{{ bank.get(id)?.text ?? "Вопрос удалён из банка" }}</span>
@@ -177,7 +180,7 @@ function destroy() {
                 </option>
               </select>
             </div>
-            <div class="question-picker">
+            <div v-if="questions.length" class="question-picker">
               <label v-for="q in filtered" :key="q.id" class="choice">
                 <input type="checkbox" v-model="form.items" :value="q.id" /><span
                   >{{ q.text

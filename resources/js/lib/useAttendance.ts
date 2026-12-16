@@ -75,6 +75,7 @@ export type TestSender = (
   data: Record<string, unknown>,
 ) => Promise<"ok" | "conflict" | "invalid" | "offline">;
 type Snapshot = {
+  quick: RoomTests;
   tests: RoomTests | null;
   queue: RoomQueue | null;
   version: number;
@@ -100,6 +101,7 @@ export function useAttendance(config: LiveConfig, ended = false) {
   const state = ref<Snapshot>(),
     saving = ref(false),
     testError = ref(""),
+    quickError = ref(""),
     queueBusy = ref(false),
     queueError = ref(""),
     problem = ref(""),
@@ -148,7 +150,7 @@ export function useAttendance(config: LiveConfig, ended = false) {
       if (response.status === 409 || response.status === 422) {
         const body = await response.json();
         if (test) {
-          testError.value = body.message;
+          (payload?.quick ? quickError : testError).value = body.message;
           if (body.current) accept(body.current);
           return response.status === 409 ? "conflict" : "invalid";
         }
@@ -175,12 +177,13 @@ export function useAttendance(config: LiveConfig, ended = false) {
   }
   const sendTest: TestSender = async (data) => {
     if (!online.value || stopped) return "offline";
-    testError.value = "";
+    const error = data.quick ? quickError : testError;
+    error.value = "";
     try {
       return (await request(data, false, true)) ?? "offline";
     } catch {
       online.value = false;
-      testError.value = "Сервер не подтвердил действие. Проверьте состояние после подключения.";
+      error.value = "Сервер не подтвердил действие. Проверьте состояние после подключения.";
       void refresh();
       return "offline";
     }
@@ -299,6 +302,8 @@ export function useAttendance(config: LiveConfig, ended = false) {
   return {
     state,
     sendTest,
+    quickError,
+    sendQuick: (data: Record<string, unknown>) => sendTest({ ...data, quick: true }),
     testError,
     sendQueue,
     queueBusy,

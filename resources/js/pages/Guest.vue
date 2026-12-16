@@ -41,11 +41,17 @@ watch(
 </script>
 <template>
   <Head :title="room.title" />
-  <main class="guest stack">
+  <main class="guest stack" :class="{ 'student-page': me || canReadResults }">
     <Brand :href="$page.url" />
-    <header class="ticket">
-      <h1>{{ room.title }}</h1>
-      <p>{{ room.date }}</p>
+    <header :class="me || canReadResults ? 'student-heading' : 'ticket'">
+      <div>
+        <h1>{{ room.title }}</h1>
+        <p>{{ room.date }}</p>
+      </div>
+      <div v-if="me">
+        <strong>{{ me.name }}</strong>
+        <p>{{ me.group }} · Вы в комнате</p>
+      </div>
     </header>
     <template v-if="state === 'closed'">
       <StudentAttendance v-if="canReadResults" :config="room.live" ended />
@@ -58,12 +64,8 @@ watch(
       Назовите преподавателю номер запроса <b>№ {{ ticket }}</b>. Ожидаем подтверждения переноса в
       течение 10 минут.
     </div>
-    <template v-else-if="me"
-      ><h2>{{ me.name }}</h2>
-      <p>{{ me.group }} · Вы в комнате</p>
+    <template v-else-if="me">
       <StudentAttendance :config="room.live" />
-
-      <p>Быстрых вопросов нет</p>
     </template>
     <form v-else class="stack" @submit.prevent="submit">
       <h2>Вход на занятие</h2>

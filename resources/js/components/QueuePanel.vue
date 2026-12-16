@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DetailSheet from "@/components/DetailSheet.vue";
 import { computed, ref, watch } from "vue";
 import {
   ListOrdered,
@@ -153,8 +154,13 @@ function drop(i: number) {
         >Вызвать следующего</Button
       >
       <small v-if="q.called">Сначала завершите или пропустите текущее обращение.</small>
-      <details>
-        <summary><Settings2 :size="17" />Причины обращения</summary>
+      <DetailSheet title="Причины обращения">
+        <template #trigger="{ open }"
+          ><button type="button" class="reason-trigger" aria-haspopup="dialog" @click="open">
+            <Settings2 :size="17" />Причины обращения
+          </button></template
+        >
+        <p v-if="error" role="alert">{{ error }}</p>
         <small>Для всех ваших занятий. В очереди останутся исходные названия.</small>
         <div class="queue-row" v-for="reason in q.reasons" :key="reason.id">
           <span class="flex-1">{{ reason.label }}</span>
@@ -177,7 +183,7 @@ function drop(i: number) {
             <Button v-if="editing" type="button" variant="ghost" @click="edit()">Отмена</Button>
           </div>
         </form>
-      </details>
+      </DetailSheet>
     </template>
     <template v-else>
       <div v-if="q.mine" class="stack">

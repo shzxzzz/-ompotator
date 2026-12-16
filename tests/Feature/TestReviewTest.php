@@ -73,6 +73,53 @@ class TestReviewTest extends TestCase
         return $this->postJson($this->teacherUrl.'/tests', $fields + ['action' => $action, 'run' => $this->run, 'reviewVersion' => 0, 'confirmed' => true]);
     }
 
+    public function test_quick_questions_are_independent_of_timed_test_and_of_each_other(): void
+    {
+        $this->template->update(['settings_json' => ['minutes' => 5, 'shuffle' => false, 'no_return' => false]]);
+        $this->launch();
+        $task = $this->act('answer', ['answer' => '12345'])->assertOk()->json('tests.active.task');
+        $this->assertNotNull($task['deadline']);
+        $ask = ['quick' => true, 'previous' => 0, 'type' => 'text', 'text' => 'Что такое объект?', 'explanation' => 'Эталон'];
+        $this->act('launch', $ask)->assertForbidden();
+        $id = $this->manage('launch', $ask)->assertOk()->json('quick.active.id');
+        $this->manage('launch', $ask)->assertConflict();
+        $this->manage('close', ['run' => $id])->assertConflict();
+        $first = ['quick' => true, 'run' => $id];
+        $this->act('start', $first)->assertJsonMissingPath('quick.active.task.explanation')->assertJsonMissingPath('quick.active.task.key_json');
+        $this->act('answer', $first + ['answer' => 'Экземпляр класса'])->assertJsonPath('tests.active.task', $task);
+        $this->act('finish', $first)->assertForbidden();
+        $url = '/classrooms/'.$this->room->id.'/reviews/'.$id;
+        $answerId = $this->getJson($url)->assertJsonPath('students.0.answers.0.locked', false)->assertJsonPath('students.0.answers.0.value', 'Экземпляр класса')->json('students.0.answers.0.id');
+        $this->manage('close', $first)->assertOk();
+        $this->manage('publish', $first)->assertConflict();
+        $this->act('answer', $first + ['answer' => 'Поздно'])->assertConflict();
+        $next = $this->manage('launch', ['previous' => $id, 'type' => 'numeric', 'value' => '2'] + $ask)->assertOk()->json('quick.active.id');
+        $this->manage('grade', $first + ['answerId' => $answerId, 'score' => '0,75'])->assertOk();
+        $this->manage('publish', $first + ['reviewVersion' => 1])->assertOk();
+        $this->getJson($this->guestUrl)->assertJsonPath('quick.history.0.result.percent', '75.00')->assertJsonPath('quick.active.id', $next)->assertJsonPath('tests.active.task', $task);
+        $this->manage('close')->assertOk();
+        $this->manage('publish')->assertOk();
+        $this->getJson($this->guestUrl)->assertJsonPath('tests.history.0.result.points', '1.00')->assertJsonPath('quick.active.id', $next);
+    }
+
+    public function test_all_quick_question_keys_and_guided_navigation(): void
+    {
+        $this->launch('teacher_led');
+        $this->manage('next', ['step' => 0, 'accepting' => false])->assertOk();
+        $this->act('answer', ['version' => 1, 'answer' => '2'])->assertOk();
+        $previous = 0;
+        foreach ([['single', 0, '100.00'], ['multiple', [0], '50.00'], ['boolean', 0, '100.00'], ['numeric', '2,00', '100.00']] as [$type,$value,$expected]) {
+            $id = $this->manage('launch', ['quick' => true, 'type' => $type, 'text' => 'Вопрос', 'options' => ['А', 'Б', 'В'], 'correct' => $type === 'multiple' ? [0, 1] : [0], 'value' => '2', 'previous' => $previous])->assertOk()->json('quick.active.id');
+            $fields = ['quick' => true, 'run' => $id];
+            $this->act('start', $fields)->assertOk();
+            $this->act('answer', $fields + ['answer' => $value])->assertOk();
+            $this->manage('close', $fields)->assertOk();
+            $this->manage('publish', $fields)->assertOk();
+            $this->getJson($this->guestUrl)->assertJsonPath('quick.history.0.result.percent', $expected)->assertJsonPath('tests.active.task.position', 1)->assertJsonPath('tests.active.task.answer', '2');
+            $previous = $id;
+        }
+    }
+
     public function test_exact_partial_credit_and_decimal_normalization(): void
     {
         $q = ['type' => 'multiple', 'options_json' => range(0, 5), 'key_json' => ['indices' => [0, 1, 2, 3]]];

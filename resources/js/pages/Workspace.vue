@@ -104,6 +104,7 @@ function applySearch(clear = false) {
     { q: search.value.trim() || undefined, topic: topic.value || undefined },
     {
       preserveState: true,
+      preserveScroll: true,
       replace: true,
       onStart: () => {
         searching.value = true;
@@ -186,7 +187,8 @@ function pageLabel(label: string) {
           searching ? "Ищем…" : "Найти"
         }}</Button
         ><Button
-          v-if="filters.q || filters.topic"
+          :class="{ invisible: !filters.q && !filters.topic }"
+          :disabled="!filters.q && !filters.topic"
           variant="ghost"
           type="button"
           @click="applySearch(true)"

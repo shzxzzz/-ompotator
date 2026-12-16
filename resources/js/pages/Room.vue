@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from "@inertiajs/vue3";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useAttendance, type LiveConfig } from "@/lib/useAttendance";
 import {
   Check,
@@ -43,6 +43,8 @@ const dialog = ref<HTMLDialogElement>(),
 const {
   state,
   testError,
+  sendQuick,
+  quickError,
   sendTest,
   queueBusy,
   queueError,
@@ -74,6 +76,18 @@ const visible = computed(() =>
       (filter.value === "all" || (filter.value === "yes") === p.present) &&
       (p.name + " " + p.group).toLowerCase().includes(search.value.trim().toLowerCase()),
   ),
+);
+// Capture the full roster before Vue removes rows so the page keeps its scroll position.
+const roster = ref<HTMLElement>();
+const reservedHeight = ref<string>();
+watch(
+  () => filter.value !== "all" || !!search.value.trim(),
+  (filtered) => {
+    reservedHeight.value =
+      filtered && roster.value
+        ? `min(${roster.value.getBoundingClientRect().height}px, 100svh)`
+        : undefined;
+  },
 );
 const waiting = computed(() => state.value?.pending ?? props.pending);
 function person(id: number) {
@@ -161,6 +175,15 @@ function decide(id: number, accept: boolean) {
       :send="sendTest"
       :refresh="refresh"
     />
+    <TestPanel
+      v-if="state?.quick"
+      quick
+      :tests="state.quick"
+      :online="online"
+      :error="quickError"
+      :send="sendQuick"
+      :refresh="refresh"
+    />
     <nav class="room-tabs" aria-label="Раздел занятия">
       <button :aria-pressed="panel === 'attendance'" @click="panel = 'attendance'">
         Посещаемость
@@ -229,48 +252,50 @@ function decide(id: number, accept: boolean) {
               <option value="no">Без отметки</option>
             </select>
           </div>
-          <p class="empty-state" v-if="!visible.length">
-            {{
-              rows.length
-                ? "Никого не нашли. Измените поиск или фильтр."
-                : "Покажите студентам QR-код или отправьте ссылку."
-            }}
-          </p>
-          <div v-for="p in visible" :key="p.target + p.id" class="journal-row">
-            <span class="initials" aria-hidden="true">{{
-              p.name
-                .split(" ")
-                .slice(0, 2)
-                .map((s) => s.charAt(0))
-                .join("")
-                .toUpperCase()
-            }}</span>
-            <div class="journal-name">
-              {{ p.name
-              }}<small
-                >{{ p.group }}<template v-if="p.extra"> · Нет в списке</template
-                ><template v-if="p.duplicate"> · Возможный дубликат № {{ p.id }}</template
-                ><template v-if="separateList && listView"> · По списку</template
-                ><template v-else-if="!p.participant"> · Не вошёл</template
-                ><template v-else>{{
-                  p.recent ? " · На связи" : " · Давно нет связи"
-                }}</template></small
+          <div ref="roster" class="journal-list" :style="{ minHeight: reservedHeight }">
+            <p class="empty-state" v-if="!visible.length">
+              {{
+                rows.length
+                  ? "Никого не нашли. Измените поиск или фильтр."
+                  : "Покажите студентам QR-код или отправьте ссылку."
+              }}
+            </p>
+            <div v-for="p in visible" :key="p.target + p.id" class="journal-row">
+              <span class="initials" aria-hidden="true">{{
+                p.name
+                  .split(" ")
+                  .slice(0, 2)
+                  .map((s) => s.charAt(0))
+                  .join("")
+                  .toUpperCase()
+              }}</span>
+              <div class="journal-name">
+                {{ p.name
+                }}<small
+                  >{{ p.group }}<template v-if="p.extra"> · Нет в списке</template
+                  ><template v-if="p.duplicate"> · Возможный дубликат № {{ p.id }}</template
+                  ><template v-if="separateList && listView"> · По списку</template
+                  ><template v-else-if="!p.participant"> · Не вошёл</template
+                  ><template v-else>{{
+                    p.recent ? " · На связи" : " · Давно нет связи"
+                  }}</template></small
+                >
+              </div>
+              <button
+                class="mark"
+                :disabled="saving || !online || state.closed"
+                :aria-pressed="p.present"
+                :title="p.present ? 'Снять отметку' : 'Поставить отметку'"
+                :aria-label="(p.present ? 'Снять отметку, ' : 'Отметить, ') + p.name"
+                @click="
+                  save({ target: p.target, id: p.id, present: !p.present, revision: p.revision })
+                "
               >
+                <span><Check v-if="p.present" :size="15" /></span
+                >{{ p.present ? "На паре" : "Нет отметки" }}
+              </button>
+              <time>{{ p.time ?? "—" }}</time>
             </div>
-            <button
-              class="mark"
-              :disabled="saving || !online || state.closed"
-              :aria-pressed="p.present"
-              :title="p.present ? 'Снять отметку' : 'Поставить отметку'"
-              :aria-label="(p.present ? 'Снять отметку, ' : 'Отметить, ') + p.name"
-              @click="
-                save({ target: p.target, id: p.id, present: !p.present, revision: p.revision })
-              "
-            >
-              <span><Check v-if="p.present" :size="15" /></span
-              >{{ p.present ? "На паре" : "Нет отметки" }}
-            </button>
-            <time>{{ p.time ?? "—" }}</time>
           </div>
         </template>
       </section>

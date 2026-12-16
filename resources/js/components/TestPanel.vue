@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import DetailSheet from "@/components/DetailSheet.vue";
 import { computed, ref, watch } from "vue";
 import { Link } from "@inertiajs/vue3";
 import { ClipboardList, Play, Square, X } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
+import QuickEditor from "@/components/QuickEditor.vue";
 import TestReview from "@/components/TestReview.vue";
 import AttemptForm from "@/components/AttemptForm.vue";
 import type { RoomTests, TestSender } from "@/lib/useAttendance";
 const props = defineProps<{
+  quick?: boolean;
   tests: RoomTests;
   online: boolean;
   error: string;
@@ -14,6 +17,7 @@ const props = defineProps<{
   refresh: () => Promise<void>;
 }>();
 const run = computed(() => props.tests.active);
+const unpublished = computed(() => props.tests.history.filter((h) => !h.result));
 const reviewing = ref<number>();
 async function control(action: "next" | "pause") {
   if (!run.value || working.value) return;
@@ -67,15 +71,23 @@ async function submit() {
   <section
     class="run-panel"
     :class="teacher ? 'run-host' : 'paper stack'"
-    aria-label="Тестирование"
+    :aria-label="quick ? 'Быстрые вопросы' : 'Тестирование'"
   >
-    <div v-if="teacher && !tests.closed" class="run-bar">
+    <QuickEditor
+      v-if="teacher && quick && !tests.closed && !run"
+      :previous="tests.history[0]?.id ?? 0"
+      :online="online"
+      :send="send"
+      :error="error"
+    />
+    <div v-else-if="teacher && !tests.closed" class="run-bar">
       <div class="run-title">
         <ClipboardList :size="21" />
         <div>
-          <h2>{{ run?.title ?? "Тестирование" }}</h2>
+          <h2>{{ quick ? "Быстрый вопрос · " : "" }}{{ run?.title ?? "Тестирование" }}</h2>
           <small v-if="run"
-            >Приём открыт · Начали {{ run.started }} · Завершили {{ run.finished }}</small
+            >Приём открыт · Начали {{ run.started
+            }}<span v-if="!quick"> · Завершили {{ run.finished }}</span></small
           >
           <small v-else>{{
             tests.templates?.length ? "Выберите тест для занятия" : "Шаблонов пока нет"
@@ -123,9 +135,13 @@ async function submit() {
     <template v-else-if="!teacher && run">
       <div class="run-title">
         <ClipboardList :size="21" />
-        <h2>{{ run.title }}</h2>
+        <h2>{{ quick ? "Быстрый вопрос" : run.title }}</h2>
       </div>
-      <template v-if="run.phase === 'ready'">
+      <template v-if="quick && run.phase === 'ready'"
+        ><p>{{ run.title }}</p>
+        <Button :disabled="!online || working" @click="submit">Ответить</Button></template
+      >
+      <template v-else-if="run.phase === 'ready'">
         <p>
           Вопросов · {{ run.total }}<br />{{
             run.minutes ? "На попытку даётся " + run.minutes + " мин." : "Без ограничения времени."
@@ -149,6 +165,7 @@ async function submit() {
         :key="run.id + '-' + run.task.version"
         :task="run.task"
         :guided="run.guided"
+        :quick="quick"
         :run-id="run.id"
         :total="run.total"
         :no-return="run.noReturn"
@@ -174,7 +191,12 @@ async function submit() {
         }}
       </p>
     </template>
-    <p v-else-if="!teacher && !tests.history.length">Тест ещё не начат</p>
+    <div v-else-if="!teacher && !tests.history.length" class="test-wait">
+      <ClipboardList :size="30" />
+      <h2>Тест ещё не начат</h2>
+      <p>Когда преподаватель запустит тест, он появится здесь.</p>
+    </div>
+    <h2 v-if="quick && !teacher && tests.history.length">Быстрые вопросы</h2>
     <p v-if="error && !dialog?.open" role="alert">{{ error }}</p>
     <TestReview
       v-if="teacher && reviewing"
@@ -199,28 +221,39 @@ async function submit() {
           Баллы · {{ h.result.points.replace(".", ",") }} из {{ h.total }}<br />Выполнено ·
           {{ h.result.progress.replace(".", ",") }}%
         </p>
-        <details>
-          <summary>Мои ответы</summary>
-          <article v-for="a in h.result.answers" :key="a.position">
-            <small>{{ a.position }} · {{ a.score.replace(".", ",") }} из 1</small>
-            <p class="question-text">{{ a.text }}</p>
-            <p class="answer-copy">{{ a.value || "Без ответа" }}</p>
-          </article>
-        </details>
+        <DetailSheet
+          title="Мои ответы"
+          :subtitle="h.title + ' · ' + h.result.percent.replace('.', ',') + '%'"
+          v-slot="{ active }"
+        >
+          <div class="my-answers" v-if="active">
+            <article v-for="a in h.result.answers" :key="a.position">
+              <small>{{ a.position }} · {{ a.score.replace(".", ",") }} из 1</small>
+              <p class="question-text">{{ a.text }}</p>
+              <p class="answer-copy">{{ a.value || "Без ответа" }}</p>
+            </article>
+          </div></DetailSheet
+        >
       </template>
     </section>
-    <details v-if="tests.history.some((h) => !h.result)" class="run-history" :open="teacher">
-      <summary>Приём завершён · {{ tests.history.filter((h) => !h.result).length }}</summary>
-      <p v-for="h in tests.history.filter((item) => !item.result)" :key="h.id" class="spread">
+    <section v-if="teacher && tests.history.length" class="run-history">
+      <h3>Приём завершён · {{ tests.history.length }}</h3>
+      <p v-for="h in tests.history" :key="h.id" class="spread">
         {{ h.title }} · № {{ h.id }}
-        <Button v-if="teacher" variant="outline" @click="reviewing = h.id">{{
+        <Button variant="outline" @click="reviewing = h.id">{{
           h.published ? "Результаты" : "Проверить ответы"
         }}</Button>
-        <span v-else>
-          ·
+      </p>
+    </section>
+    <DetailSheet v-else-if="unpublished.length" :title="'Приём завершён · ' + unpublished.length">
+      <p v-for="h in unpublished" :key="h.id" class="stack history-entry">
+        <strong>{{ h.title }} · № {{ h.id }}</strong>
+        <span>
           {{
             h.phase === "missed"
-              ? "Вы не начинали тест"
+              ? quick
+                ? "Вы не открывали вопрос"
+                : "Вы не начинали тест"
               : h.phase === "timeout"
                 ? "Время истекло"
                 : h.phase === "submitted"
@@ -229,7 +262,7 @@ async function submit() {
           }}</span
         >
       </p>
-    </details>
+    </DetailSheet>
     <dialog v-if="teacher" ref="dialog" class="sheet" aria-label="Управление тестом">
       <div class="spread">
         <h2>{{ run ? "Завершить приём?" : "Запуск теста" }}</h2>
@@ -238,7 +271,10 @@ async function submit() {
         /></Button>
       </div>
       <form class="stack" @submit.prevent="submit">
-        <p v-if="run">
+        <p v-if="quick && run">
+          Приём ответов на быстрый вопрос завершится. Результаты останутся скрытыми до публикации.
+        </p>
+        <p v-else-if="run">
           Все попытки по тесту «{{ run.title }}» завершатся. Сохранятся только ответы, которые успел
           получить сервер. Результаты останутся скрытыми.
         </p>

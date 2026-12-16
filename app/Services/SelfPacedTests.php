@@ -7,6 +7,7 @@ use App\Models\Participant;
 use App\Models\TestTemplate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class SelfPacedTests
@@ -15,11 +16,11 @@ final class SelfPacedTests
 
     private array $snapshots = [];
 
-    public function __construct(private Classroom $room) {}
+    public function __construct(private Classroom $room, private bool $quick = false) {}
 
     private function runs()
     {
-        return DB::table('test_runs')->where('classroom_id', $this->room->id);
+        return DB::table('test_runs')->where('classroom_id', $this->room->id)->where('mode', $this->quick ? '=' : '!=', 'quick');
     }
 
     private function snapshot(int $id): array
@@ -43,7 +44,7 @@ final class SelfPacedTests
 
         $state = ['now' => now()->getTimestampMs(), 'history' => [], 'active' => null, 'closed' => $this->room->status !== 'active'];
         if (! $student) {
-            $state['templates'] = TestTemplate::where('teacher_id', $this->room->teacher_id)->latest('id')->get(['id', 'title', 'mode']);
+            $state['templates'] = $this->quick ? [] : TestTemplate::where('teacher_id', $this->room->teacher_id)->latest('id')->get(['id', 'title', 'mode']);
         }
         $ownAttempts = $student && $runs->isNotEmpty()
             ? DB::table('attempts')->where('participant_id', $student->id)->whereIn('test_run_id', $runs->pluck('id'))->get()->keyBy('test_run_id')
@@ -110,8 +111,14 @@ final class SelfPacedTests
                 $this->control($request, $run, $action);
             }
         } elseif (! $student && $action === 'launch') {
-            $data = $request->validate(['template' => 'required|integer', 'previous' => 'required|integer']);
+            $data = $request->validate(['template' => $this->quick ? 'exclude' : 'required|integer', 'previous' => 'required|integer']);
             abort_if($this->runs()->where('state', 'open')->exists() || (int) $this->runs()->max('id') !== (int) $data['previous'], 409, 'Список тестов изменился. Проверьте занятие.');
+            if ($this->quick) {
+                $this->ask($request);
+                RoomUpdates::changed($this->room);
+
+                return;
+            }
             $template = TestTemplate::where('teacher_id', $this->room->teacher_id)->where('mode', $request->input('mode') === 'teacher_led' ? 'teacher_led' : 'self_paced')->whereKey($data['template'])->first();
             abort_unless($template !== null, 409, 'Выберите доступный шаблон с нужным режимом.');
             $id = TestPreparation::capture($request->user(), $this->room, $template);
@@ -119,7 +126,7 @@ final class SelfPacedTests
             DB::table('test_runs')->insert(['classroom_id' => $this->room->id, 'snapshot_id' => $id, 'mode' => $payload['mode'], 'title' => $payload['title'], 'total' => $payload['max_points'],
                 'minutes' => $payload['settings']['minutes'], 'no_return' => $payload['settings']['no_return'], 'opened_at' => now()->getTimestampMs()]);
         } else {
-            abort_unless($student ? in_array($action, ['start', 'answer', 'move', 'finish'], true) : $action === 'close', 403);
+            abort_unless($student ? in_array($action, $this->quick ? ['start', 'answer'] : ['start', 'answer', 'move', 'finish'], true) : $action === 'close', 403);
             $id = $request->validate(['run' => 'required|integer'])['run'];
             $run = $this->runs()->where('id', $id)->first();
             abort_if(! $run || $run->state !== 'open', 409, 'Приём ответов завершён.');
@@ -135,6 +142,21 @@ final class SelfPacedTests
             }
         }
         RoomUpdates::changed($this->room);
+    }
+
+    private function ask(Request $request): void
+    {
+        $question = QuestionInput::read($request) + ['id' => 1];
+        $snapshot = DB::table('test_run_snapshots')->insertGetId([
+            'classroom_id' => $this->room->id,
+            'payload' => json_encode(['mode' => 'quick', 'common' => [1], 'pool' => [$question]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'created_at' => now(),
+        ]);
+        DB::table('test_runs')->insert([
+            'classroom_id' => $this->room->id, 'snapshot_id' => $snapshot, 'mode' => 'quick',
+            'title' => Str::limit($question['text'], 80), 'total' => 1,
+            'no_return' => false, 'opened_at' => now()->getTimestampMs(),
+        ]);
     }
 
     private function control(Request $request, object $run, string $action): void
