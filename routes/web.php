@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\GroupController;
+use App\Http\Controllers\QuestionController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -19,6 +21,19 @@ Route::middleware(['auth', 'teacher.session'])->group(function () {
     foreach (['classrooms', 'groups', 'questions', 'tests', 'archive'] as $section) {
         Route::get('/'.$section, [WorkspaceController::class, 'index'])->name($section);
     }
+    Route::post('/topics', [QuestionController::class, 'topic']);
+    Route::patch('/topics/{topic}', [QuestionController::class, 'topic']);
+    Route::delete('/topics/{topic}', [QuestionController::class, 'removeTopic']);
+    Route::get('/questions/new', [QuestionController::class, 'editor']);
+    Route::get('/questions/{question}', [QuestionController::class, 'editor']);
+    Route::post('/questions', [QuestionController::class, 'save']);
+    Route::patch('/questions/{question}', [QuestionController::class, 'save']);
+    Route::delete('/questions/{question}', [QuestionController::class, 'remove']);
+    Route::get('/tests/new', [TemplateController::class, 'editor']);
+    Route::get('/tests/{template}', [TemplateController::class, 'editor']);
+    Route::post('/tests', [TemplateController::class, 'save']);
+    Route::patch('/tests/{template}', [TemplateController::class, 'save']);
+    Route::delete('/tests/{template}', [TemplateController::class, 'remove']);
     Route::get('/profile', [WorkspaceController::class, 'profile'])->name('profile');
     Route::patch('/profile', [WorkspaceController::class, 'updateProfile'])->middleware('throttle:10,1')->name('profile.update');
     Route::get('/api/classrooms/{classroom}', [WorkspaceController::class, 'room']);

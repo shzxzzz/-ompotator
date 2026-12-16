@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { Head, Link, router } from "@inertiajs/vue3";
 import { BookOpen, Users, Files, ClipboardList, Archive, Search, X } from "@lucide/vue";
+import TopicManager from "@/components/TopicManager.vue";
 import WorkspaceActions from "@/components/WorkspaceActions.vue";
 import AppShell from "@/layouts/AppShell.vue";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import type { Section } from "@/types";
 interface Item {
   id: number;
+  topic_id?: number;
   title?: string;
   name?: string;
   text?: string;
@@ -33,7 +35,8 @@ const props = defineProps<{
   } | null;
   section: Section;
   items: Pagination;
-  filters: { q: string };
+  topics: { id: number; name: string }[];
+  filters: { q: string; topic: number };
 }>();
 const sections = {
   classrooms: {
@@ -78,6 +81,11 @@ const sections = {
   },
 };
 const config = computed(() => sections[props.section]);
+const topic = ref(props.filters.topic);
+watch(
+  () => props.filters.topic,
+  (n) => (topic.value = n),
+);
 const search = ref(props.filters.q);
 const searching = ref(false);
 watch(
@@ -87,17 +95,24 @@ watch(
   },
 );
 function applySearch(clear = false) {
-  if (clear) search.value = "";
-  router.get(`/${props.section}`, search.value.trim() ? { q: search.value.trim() } : {}, {
-    preserveState: true,
-    replace: true,
-    onStart: () => {
-      searching.value = true;
+  if (clear) {
+    search.value = "";
+    topic.value = 0;
+  }
+  router.get(
+    `/${props.section}`,
+    { q: search.value.trim() || undefined, topic: topic.value || undefined },
+    {
+      preserveState: true,
+      replace: true,
+      onStart: () => {
+        searching.value = true;
+      },
+      onFinish: () => {
+        searching.value = false;
+      },
     },
-    onFinish: () => {
-      searching.value = false;
-    },
-  });
+  );
 }
 const typeNames: Record<string, string> = {
   single: "Один вариант",
@@ -137,6 +152,14 @@ function pageLabel(label: string) {
         :groups="groups"
         :preview="preview"
       />
+      <div v-if="section === 'questions' || section === 'tests'" class="tools">
+        <TopicManager v-if="section === 'questions'" :topics="topics" />
+        <Button as-child
+          ><Link :href="'/' + section + '/new'">{{
+            section === "questions" ? "Новый вопрос" : "Новый тест"
+          }}</Link></Button
+        >
+      </div>
       <form class="list-toolbar" role="search" @submit.prevent="applySearch()">
         <div class="search-field">
           <Search aria-hidden="true" /><Input
@@ -149,10 +172,24 @@ function pageLabel(label: string) {
             maxlength="100"
           />
         </div>
+        <select
+          class="topic-filter"
+          v-if="section === 'questions'"
+          aria-label="Фильтр по теме"
+          v-model="topic"
+          @change="applySearch()"
+        >
+          <option :value="0">Все темы</option>
+          <option v-for="t in topics" :key="t.id" :value="t.id">{{ t.name }}</option>
+        </select>
         <Button variant="outline" type="submit" :disabled="searching">{{
           searching ? "Ищем…" : "Найти"
         }}</Button
-        ><Button v-if="filters.q" variant="ghost" type="button" @click="applySearch(true)"
+        ><Button
+          v-if="filters.q || filters.topic"
+          variant="ghost"
+          type="button"
+          @click="applySearch(true)"
           ><X aria-hidden="true" />Сбросить</Button
         >
       </form>
@@ -184,11 +221,14 @@ function pageLabel(label: string) {
           <tr v-for="item in items.data" :key="item.id">
             <td>
               <Link
-                v-if="section === 'groups' || section === 'classrooms'"
+                v-if="section !== 'archive'"
                 class="detail-link"
                 :href="'/' + section + '/' + item.id"
-                >{{ item.title || item.name }} <span aria-hidden="true">›</span></Link
+                >{{ item.title || item.name || item.text }} <span aria-hidden="true">›</span></Link
               ><template v-else>{{ item.title || item.name || item.text }}</template>
+              <small v-if="item.topic_id" class="bank-topic">{{
+                topics.find((t) => t.id === item.topic_id)?.name
+              }}</small>
             </td>
             <td v-if="section === 'questions' || section === 'tests' || section === 'archive'">
               {{ typeNames[item.type || item.mode || item.status || ""] || "" }}
