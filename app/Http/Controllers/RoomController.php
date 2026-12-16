@@ -93,7 +93,7 @@ class RoomController
 
     private function session(Classroom $room, string $token): ?object
     {
-        return DB::table('guest_sessions as s')->join('participants as p', 'p.id', '=', 's.participant_id')->where('p.classroom_id', $room->id)->where('s.token_hash', hash('sha256', $token))->select('s.id', 's.state', 's.expires_at', 's.generation', 'p.session_generation', 'p.name_snapshot', 'p.group_snapshot')->first();
+        return DB::table('guest_sessions as s')->join('participants as p', 'p.id', '=', 's.participant_id')->where('p.classroom_id', $room->id)->where('s.token_hash', hash('sha256', $token))->select('s.id', 's.revoked_at', 's.state', 's.expires_at', 's.generation', 'p.session_generation', 'p.name_snapshot', 'p.group_snapshot')->first();
     }
 
     public function guest(Request $request, Classroom $room)
@@ -108,12 +108,13 @@ class RoomController
         if ($s && $s->generation !== $s->session_generation && $state !== 'expired') {
             $state = 'revoked';
         }
+        $canReadResults = $room->status !== 'active' && $state === 'active' && ! $s->revoked_at;
         if ($room->status !== 'active') {
             $state = 'closed';
         }
         $entry = in_array($state, ['new', 'expired', 'rejected'], true);
         $response = Inertia::render('Guest', [
-            'ticket' => $state === 'pending' ? $s->id : null, 'room' => $this->info($room), 'state' => $state,
+            'canReadResults' => $canReadResults, 'ticket' => $state === 'pending' ? $s->id : null, 'room' => $this->info($room), 'state' => $state,
             'me' => $state === 'active' ? ['name' => $s->name_snapshot, 'group' => $s->group_snapshot] : null,
             'roster' => $entry && $room->admission_mode === 'roster' ? ClassroomRoster::where('classroom_id', $room->id)->orderBy('name_snapshot')->orderBy('id')->get(['id', 'name_snapshot', 'group_snapshot']) : [],
         ])->toResponse($request);

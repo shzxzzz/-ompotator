@@ -8,6 +8,7 @@ const props = defineProps<{
   task: Task;
   runId: number;
   total: number;
+  guided?: boolean;
   noReturn: boolean;
   serverNow: number;
   online: boolean;
@@ -212,37 +213,40 @@ async function finish() {
         Очистить
       </button>
     </div>
-    <div class="run-nav">
-      <Button
-        v-if="!noReturn && task.position > 1"
-        variant="outline"
-        :disabled="moving || saving || expired || !online"
-        @click="advance(task.position - 1)"
-        ><ArrowLeft />Назад</Button
+    <p v-if="guided" class="editor-hint">Следующий вопрос откроет преподаватель.</p>
+    <template v-else>
+      <div class="run-nav">
+        <Button
+          v-if="!noReturn && task.position > 1"
+          variant="outline"
+          :disabled="moving || saving || expired || !online"
+          @click="advance(task.position - 1)"
+          ><ArrowLeft />Назад</Button
+        >
+        <Button
+          v-if="task.position < total"
+          :disabled="moving || saving || expired || !online"
+          @click="advance(task.position + 1)"
+          >Далее<ArrowRight
+        /></Button>
+      </div>
+      <small v-if="noReturn && task.position < total" class="editor-hint"
+        >После перехода вернуться к вопросу нельзя.</small
       >
       <Button
-        v-if="task.position < total"
+        :variant="task.position === total ? 'default' : 'outline'"
         :disabled="moving || saving || expired || !online"
-        @click="advance(task.position + 1)"
-        >Далее<ArrowRight
-      /></Button>
-    </div>
-    <small v-if="noReturn && task.position < total" class="editor-hint"
-      >После перехода вернуться к вопросу нельзя.</small
+        @click="advance()"
+        >Завершить тест</Button
+      >
+      <dialog class="sheet" ref="confirm" aria-label="Завершение теста">
+        <div class="stack">
+          <h2>Завершить тест?</h2>
+          <p>Отвечено {{ task.answered }} из {{ total }}. После отправки изменить ответы нельзя.</p>
+          <Button :disabled="!online || expired || moving" @click="finish">Отправить ответы</Button>
+          <Button variant="outline" @click="confirm?.close()">Продолжить тест</Button>
+        </div>
+      </dialog></template
     >
-    <Button
-      :variant="task.position === total ? 'default' : 'outline'"
-      :disabled="moving || saving || expired || !online"
-      @click="advance()"
-      >Завершить тест</Button
-    >
-    <dialog class="sheet" ref="confirm" aria-label="Завершение теста">
-      <div class="stack">
-        <h2>Завершить тест?</h2>
-        <p>Отвечено {{ task.answered }} из {{ total }}. После отправки изменить ответы нельзя.</p>
-        <Button :disabled="!online || expired || moving" @click="finish">Отправить ответы</Button>
-        <Button variant="outline" @click="confirm?.close()">Продолжить тест</Button>
-      </div>
-    </dialog>
   </div>
 </template>

@@ -41,7 +41,19 @@ export type Task = {
   answer: Answer;
   answered: number;
 };
-type Run = {
+export type Result = {
+  points: string;
+  percent: string;
+  progress: string;
+  answers: { position: number; text: string; value: string; score: string }[];
+};
+export type Run = {
+  guided: boolean;
+  step?: number;
+  accepting?: boolean;
+  prompts?: string[];
+  published: boolean;
+  result?: Result;
   id: number;
   title: string;
   minutes: number | null;
@@ -54,7 +66,8 @@ type Run = {
 };
 export type RoomTests = {
   now: number;
-  templates?: { id: number; title: string }[];
+  closed: boolean;
+  templates?: { id: number; title: string; mode: string }[];
   active: Run | null;
   history: Run[];
 };
@@ -82,7 +95,7 @@ function xsrf() {
   );
 }
 
-export function useAttendance(config: LiveConfig) {
+export function useAttendance(config: LiveConfig, ended = false) {
   const path = location.pathname.replace(/\/$/, "") + "/attendance";
   const state = ref<Snapshot>(),
     saving = ref(false),
@@ -109,7 +122,8 @@ export function useAttendance(config: LiveConfig) {
   const controller = new AbortController();
   function schedule() {
     window.clearTimeout(timer);
-    if (!stopped) timer = window.setTimeout(refresh, live.value && online.value ? 6500 : 1200);
+    if (!stopped)
+      timer = window.setTimeout(refresh, (live.value || ended) && online.value ? 6500 : 1200);
   }
   async function request(payload?: Record<string, unknown>, queue = false, test = false) {
     const response = await fetch(test ? path + "/tests" : queue ? path + "/queue" : path, {
@@ -246,6 +260,7 @@ export function useAttendance(config: LiveConfig) {
     window.addEventListener("online", resume);
     document.addEventListener("visibilitychange", resume);
     void refresh();
+    if (ended) return;
     const tls = location.protocol === "https:";
     echo = new Echo({
       broadcaster: "reverb",

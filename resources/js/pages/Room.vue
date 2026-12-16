@@ -53,7 +53,7 @@ const {
   problem,
   save,
   refresh,
-} = useAttendance(props.room.live);
+} = useAttendance(props.room.live, props.room.closed);
 const panel = ref("attendance");
 const search = ref(""),
   filter = ref("all");

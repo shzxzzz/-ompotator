@@ -7,6 +7,7 @@ import Brand from "@/components/Brand.vue";
 import { Button } from "@/components/ui/button";
 const props = defineProps<{
   room: { live: LiveConfig; title: string; groups: string[]; mode: string; date: string };
+  canReadResults: boolean;
   state: string;
   ticket: number | null;
   me: { name: string; group: string } | null;
@@ -46,7 +47,10 @@ watch(
       <h1>{{ room.title }}</h1>
       <p>{{ room.date }}</p>
     </header>
-    <p v-if="state === 'closed'">Занятие завершено. Вход закрыт.</p>
+    <template v-if="state === 'closed'">
+      <StudentAttendance v-if="canReadResults" :config="room.live" ended />
+      <p v-else>Занятие завершено. Вход закрыт.</p>
+    </template>
     <p v-else-if="state === 'revoked'">
       Эта сессия недействительна. Участие перенесено в другой браузер.
     </p>

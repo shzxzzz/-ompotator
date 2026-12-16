@@ -49,6 +49,7 @@ Route::middleware(['auth', 'teacher.session'])->group(function () {
     Route::get('/roster/example', [GroupController::class, 'example']);
     Route::post('/roster/preview', [GroupController::class, 'preview']);
     Route::post('/roster/import', [GroupController::class, 'commit'])->block(15, 10);
+    Route::get('/classrooms/{room}/reviews/{run}', [AttendanceController::class, 'report'])->whereNumber('run')->name('teacher.reviews');
     Route::post('/classrooms', [RoomController::class, 'create']);
     Route::get('/classrooms/{room}', [RoomController::class, 'show']);
     Route::post('/classrooms/{room}/transfer/{ticket}', [RoomController::class, 'decide']);

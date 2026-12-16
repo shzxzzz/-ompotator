@@ -8,6 +8,7 @@ use App\Models\Participant;
 use App\Services\ClassroomQueue;
 use App\Services\RoomUpdates;
 use App\Services\SelfPacedTests;
+use App\Services\TestReview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,20 @@ class AttendanceController
         return response(RoomUpdates::authorize($channel, $socket['socket_id']), 200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store']);
     }
 
+    public function report(Classroom $room, int $run)
+    {
+        Gate::authorize('view', $room);
+        SelfPacedTests::expire($room->id);
+        $report = DB::transaction(function () use ($room, $run) {
+            $target = DB::table('test_runs')->where('classroom_id', $room->id)->where('id', $run)->first();
+            abort_unless($target !== null, 404);
+
+            return TestReview::report($room, $target);
+        }, 5);
+
+        return response()->json($report)->header('Cache-Control', 'private, no-store');
+    }
+
     public function test(Request $request, Classroom $room)
     {
         $this->actor($request, $room);
@@ -56,7 +71,7 @@ class AttendanceController
                 DB::update('UPDATE classrooms SET version=version WHERE id=?', [$room->id]);
                 $room->refresh();
                 $actor = $this->actor($request, $room);
-                abort_unless($room->status === 'active', 409, 'Занятие завершено.');
+                abort_unless($room->status === 'active' || (! $actor && in_array($request->input('action'), ['grade', 'publish'], true)), 409, 'Занятие завершено.');
                 (new SelfPacedTests($room))->apply($request, $actor);
 
                 return $this->snapshot($room, $actor);
@@ -167,7 +182,7 @@ class AttendanceController
     private function snapshot(Classroom $room, ?Participant $actor): array
     {
         $state = ['open' => $room->status === 'active' && (bool) $room->attendance_open, 'closed' => $room->status !== 'active', 'epoch' => $room->attendance_epoch, 'version' => $room->version];
-        $state['tests'] = $room->status === 'active' ? (new SelfPacedTests($room))->view($actor) : null;
+        $state['tests'] = (new SelfPacedTests($room))->view($actor);
         $state['queue'] = (new ClassroomQueue($room))->snapshot($actor);
         $marks = DB::table('attendance_marks')->where('classroom_id', $room->id);
         if ($actor) {

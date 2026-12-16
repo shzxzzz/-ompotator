@@ -41,22 +41,39 @@ final class SelfPacedTests
     {
         $runs = $this->runs()->latest('id')->get();
 
-        $state = ['now' => now()->getTimestampMs(), 'history' => [], 'active' => null];
+        $state = ['now' => now()->getTimestampMs(), 'history' => [], 'active' => null, 'closed' => $this->room->status !== 'active'];
         if (! $student) {
-            $state['templates'] = TestTemplate::where('teacher_id', $this->room->teacher_id)->where('mode', 'self_paced')->latest('id')->get(['id', 'title']);
+            $state['templates'] = TestTemplate::where('teacher_id', $this->room->teacher_id)->latest('id')->get(['id', 'title', 'mode']);
         }
         $ownAttempts = $student && $runs->isNotEmpty()
             ? DB::table('attempts')->where('participant_id', $student->id)->whereIn('test_run_id', $runs->pluck('id'))->get()->keyBy('test_run_id')
             : collect();
         foreach ($runs as $run) {
-            $item = ['id' => $run->id, 'title' => $run->title, 'total' => $run->total, 'minutes' => $run->minutes, 'noReturn' => (bool) $run->no_return];
+            $guided = $run->mode === 'teacher_led';
+            $item = ['id' => $run->id, 'guided' => $guided, 'published' => $run->state === 'published', 'title' => $run->title, 'total' => $run->total, 'minutes' => $run->minutes, 'noReturn' => (bool) $run->no_return];
             if ($run->state !== 'open') {
                 if ($student) {
-                    $item['phase'] = $ownAttempts->get($run->id)->final_reason ?? 'missed';
+                    $attempt = $ownAttempts->get($run->id);
+                    $item['phase'] = $attempt->final_reason ?? 'missed';
+                    if ($run->state === 'published' && $attempt?->published_result !== null) {
+                        $item['result'] = json_decode($attempt->published_result, true, 512, JSON_THROW_ON_ERROR);
+                    }
                 }
                 $state['history'][] = $item;
 
                 continue;
+            }
+            if ($this->room->status !== 'active') {
+                continue;
+            }
+            if ($guided) {
+                $item['step'] = $run->step;
+                $item['accepting'] = (bool) $run->accepting;
+                if (! $student) {
+                    $payload = $this->snapshot($run->snapshot_id);
+                    $prompts = array_column($payload['pool'], 'text', 'id');
+                    $item['prompts'] = array_map(fn ($id) => $prompts[$id], $payload['common']);
+                }
             }
             $attempts = DB::table('attempts')->where('test_run_id', $run->id);
             if (! $student) {
@@ -65,7 +82,7 @@ final class SelfPacedTests
             } else {
                 $a = $ownAttempts->get($run->id);
                 $item['phase'] = $a->final_reason ?? ($a ? 'running' : 'ready');
-                if ($a && ! $a->finalized_at) {
+                if ($a && ! $a->finalized_at && (! $guided || $run->accepting)) {
                     $row = $this->current($a);
                     $q = $this->question($run, $row);
                     // Only the current prompt and this student's own input cross the guest boundary.
@@ -83,14 +100,23 @@ final class SelfPacedTests
     public function apply(Request $request, ?Participant $student): void
     {
         $action = $request->validate(['action' => 'required|string'])['action'];
-        if (! $student && $action === 'launch') {
+        if (! $student && in_array($action, ['grade', 'publish', 'next', 'pause'], true)) {
+            $target = $request->validate(['run' => 'required|integer'])['run'];
+            $run = $this->runs()->where('id', $target)->first();
+            abort_unless($run !== null, 409, 'Проведение недоступно.');
+            if (in_array($action, ['grade', 'publish'], true)) {
+                TestReview::change($request, $this->room, $run);
+            } else {
+                $this->control($request, $run, $action);
+            }
+        } elseif (! $student && $action === 'launch') {
             $data = $request->validate(['template' => 'required|integer', 'previous' => 'required|integer']);
             abort_if($this->runs()->where('state', 'open')->exists() || (int) $this->runs()->max('id') !== (int) $data['previous'], 409, 'Список тестов изменился. Проверьте занятие.');
-            $template = TestTemplate::where('teacher_id', $this->room->teacher_id)->where('mode', 'self_paced')->whereKey($data['template'])->first();
-            abort_unless($template !== null, 409, 'Выберите доступный самостоятельный тест.');
+            $template = TestTemplate::where('teacher_id', $this->room->teacher_id)->where('mode', $request->input('mode') === 'teacher_led' ? 'teacher_led' : 'self_paced')->whereKey($data['template'])->first();
+            abort_unless($template !== null, 409, 'Выберите доступный шаблон с нужным режимом.');
             $id = TestPreparation::capture($request->user(), $this->room, $template);
             $payload = $this->snapshot($id);
-            DB::table('test_runs')->insert(['classroom_id' => $this->room->id, 'snapshot_id' => $id, 'title' => $payload['title'], 'total' => $payload['max_points'],
+            DB::table('test_runs')->insert(['classroom_id' => $this->room->id, 'snapshot_id' => $id, 'mode' => $payload['mode'], 'title' => $payload['title'], 'total' => $payload['max_points'],
                 'minutes' => $payload['settings']['minutes'], 'no_return' => $payload['settings']['no_return'], 'opened_at' => now()->getTimestampMs()]);
         } else {
             abort_unless($student ? in_array($action, ['start', 'answer', 'move', 'finish'], true) : $action === 'close', 403);
@@ -111,6 +137,21 @@ final class SelfPacedTests
         RoomUpdates::changed($this->room);
     }
 
+    private function control(Request $request, object $run, string $action): void
+    {
+        $d = $request->validate(['step' => 'required|integer', 'accepting' => 'required|boolean']);
+        abort_unless($run->mode === 'teacher_led' && $run->state === 'open' && $run->step === (int) $d['step'] && (bool) $run->accepting === $request->boolean('accepting'), 409, self::STALE);
+        $next = $action === 'next';
+        abort_if($next ? $run->step >= $run->total : ! $run->accepting, 409, self::STALE);
+        $running = DB::table('attempts')->where('test_run_id', $run->id)->whereNull('finalized_at');
+        if ($run->accepting) {
+            DB::table('attempt_questions')->whereIn('attempt_id', (clone $running)->select('id'))->where('position', $run->step)->whereNull('locked_at')->update(['locked_at' => now()->getTimestampMs()]);
+        }
+        $position = $run->step + ($next ? 1 : 0);
+        $running->increment('version', 1, ['current_position' => $position]);
+        $this->runs()->where('id', $run->id)->update(['step' => $position, 'accepting' => $next]);
+    }
+
     private function participate(Request $request, string $action, object $run, Participant $student): bool
     {
         $attempt = DB::table('attempts')->where('test_run_id', $run->id)->where('participant_id', $student->id)->first();
@@ -120,12 +161,13 @@ final class SelfPacedTests
             }
             $ids = TestPreparation::draw($this->snapshot($run->snapshot_id));
             $now = now()->getTimestampMs();
-            $id = DB::table('attempts')->insertGetId(['test_run_id' => $run->id, 'participant_id' => $student->id, 'started_at' => $now,
+            $lockedThrough = $run->step - ($run->accepting ? 1 : 0);
+            $id = DB::table('attempts')->insertGetId(['current_position' => max(1, $run->step), 'test_run_id' => $run->id, 'participant_id' => $student->id, 'started_at' => $now,
                 'deadline_at' => $run->minutes ? $now + $run->minutes * 60000 : null]);
             foreach (array_chunk($ids, 200, true) as $chunk) {
                 $rows = [];
                 foreach ($chunk as $i => $key) {
-                    $rows[] = ['attempt_id' => $id, 'question_key' => $key, 'position' => $i + 1];
+                    $rows[] = ['attempt_id' => $id, 'question_key' => $key, 'locked_at' => $i < $lockedThrough ? $now : null, 'position' => $i + 1];
                 }
                 DB::table('attempt_questions')->insert($rows);
             }
@@ -133,6 +175,9 @@ final class SelfPacedTests
             return true;
         }
         abort_if(! $attempt, 409, 'Сначала начните тест.');
+        if ($run->mode === 'teacher_led') {
+            abort_unless($action === 'answer' && $run->accepting && $run->step === $attempt->current_position, 409, 'Вопрос закрыт. Переходом управляет преподаватель.');
+        }
         if ($action === 'finish' && $attempt->final_reason === 'submitted') {
             return false;
         }

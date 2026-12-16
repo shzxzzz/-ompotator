@@ -4,7 +4,7 @@ import QueuePanel from "@/components/QueuePanel.vue";
 import { CircleCheck } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { useAttendance, type LiveConfig } from "@/lib/useAttendance";
-const props = defineProps<{ config: LiveConfig }>();
+const props = defineProps<{ config: LiveConfig; ended?: boolean }>();
 const {
   state,
   testError,
@@ -18,7 +18,7 @@ const {
   saving,
   problem,
   save,
-} = useAttendance(props.config);
+} = useAttendance(props.config, props.ended);
 </script>
 <template>
   <section class="paper stack checkin" aria-label="Посещаемость">
