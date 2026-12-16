@@ -61,6 +61,20 @@ final class TestReview
         return implode(' · ', array_map(fn ($i) => $q['options_json'][$i], (array) $value));
     }
 
+    private static function answerStatus(object $row, array $question, ?BigRational $score): string
+    {
+        $label = match (true) {
+            $row->value_json === null => 'Без ответа',
+            $score === null => 'Ожидает проверки',
+            $question['type'] === 'text' => 'Проверено',
+            $score->isEqualTo(1) => 'Верно',
+            $score->isZero() => 'Неверно',
+            default => 'Частично верно',
+        };
+
+        return ($row->locked_at === null ? 'Черновик · ' : '').$label;
+    }
+
     public static function report(Classroom $room, object $run): array
     {
         $snapshot = json_decode(DB::table('test_run_snapshots')->where('classroom_id', $room->id)->where('id', $run->snapshot_id)->value('payload'), true, 512, JSON_THROW_ON_ERROR);
@@ -94,7 +108,7 @@ final class TestReview
                     $earned = $earned->plus($grade);
                 }
                 $key = $q['key_json']['indices'] ?? $q['key_json']['value'] ?? null;
-                $details[] = ['id' => $row->id, 'position' => $row->position, 'text' => $q['text'], 'type' => $q['type'],
+                $details[] = ['key' => $row->question_key, 'status' => self::answerStatus($row, $q, $grade), 'id' => $row->id, 'position' => $row->position, 'text' => $q['text'], 'type' => $q['type'],
                     'value' => self::describe($q, $value), 'reference' => $q['type'] === 'text' ? $q['explanation'] : self::describe($q, $key),
                     'locked' => $row->locked_at !== null, 'score' => $grade === null ? null : self::display($grade), 'manual' => $row->manual_score];
             }
@@ -108,7 +122,10 @@ final class TestReview
                 'points' => self::display($earned), 'percent' => self::display($percent)];
         }
 
-        return ['id' => $run->id, 'title' => $run->title, 'state' => $run->state, 'version' => $run->review_version, 'total' => $run->total, 'students' => $students, 'pending' => $pending,
+        $used = $answers->collapse()->pluck('question_key')->unique();
+        $columns = $pool->only($used->all())->map(fn ($q) => ['key' => $q['id'], 'text' => $q['text']])->values()->all();
+
+        return ['room' => $room->title, 'mode' => $run->mode, 'columns' => $columns, 'id' => $run->id, 'title' => $run->mode === 'quick' ? $snapshot['pool'][0]['text'] : $run->title, 'state' => $run->state, 'version' => $run->review_version, 'total' => $run->total, 'students' => $students, 'pending' => $pending,
             'finished' => $finished, 'average' => $finished ? self::display($sum->dividedBy($finished)) : null];
     }
 

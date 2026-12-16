@@ -132,11 +132,7 @@ final class SelfPacedTests
             abort_if(! $run || $run->state !== 'open', 409, 'Приём ответов завершён.');
             if (! $student) {
                 $request->validate(['confirmed' => 'required|accepted']);
-                $now = now()->getTimestampMs();
-                $this->runs()->where('id', $run->id)->update(['state' => 'closed', 'closed_at' => $now]);
-                foreach (DB::table('attempts')->where('test_run_id', $run->id)->whereNull('finalized_at')->get() as $a) {
-                    self::finalize($a, 'closed', $now);
-                }
+                self::closeRun($run->id, now()->getTimestampMs());
             } elseif (! $this->participate($request, $action, $run, $student)) {
                 return;
             }
@@ -278,6 +274,22 @@ final class SelfPacedTests
                 }
         }
         throw ValidationException::withMessages(['answer' => 'Проверьте формат ответа.']);
+    }
+
+    public static function closeAll(Classroom $room): void
+    {
+        $now = now()->getTimestampMs();
+        foreach (DB::table('test_runs')->where('classroom_id', $room->id)->where('state', 'open')->pluck('id') as $id) {
+            self::closeRun($id, $now);
+        }
+    }
+
+    private static function closeRun(int $id, int $now): void
+    {
+        DB::table('test_runs')->where('id', $id)->update(['state' => 'closed', 'closed_at' => $now, 'accepting' => false]);
+        foreach (DB::table('attempts')->where('test_run_id', $id)->whereNull('finalized_at')->get() as $a) {
+            self::finalize($a, 'closed', $now);
+        }
     }
 
     private static function finalize(object $attempt, string $reason, int $now): void

@@ -73,6 +73,12 @@ async function submit() {
     :class="teacher ? 'run-host' : 'paper stack'"
     :aria-label="quick ? 'Быстрые вопросы' : 'Тестирование'"
   >
+    <template v-if="teacher && tests.closed"
+      ><h2>{{ quick ? "Быстрые вопросы" : "Тесты" }}</h2>
+      <p v-if="!tests.history.length" class="editor-hint">
+        {{ quick ? "Вопросов не было" : "Тесты не проводились" }}
+      </p></template
+    >
     <QuickEditor
       v-if="teacher && quick && !tests.closed && !run"
       :previous="tests.history[0]?.id ?? 0"
@@ -239,7 +245,14 @@ async function submit() {
     <section v-if="teacher && tests.history.length" class="run-history">
       <h3>Приём завершён · {{ tests.history.length }}</h3>
       <p v-for="h in tests.history" :key="h.id" class="spread">
-        {{ h.title }} · № {{ h.id }}
+        <span
+          >{{ h.title }} · № {{ h.id
+          }}<small v-if="!quick" class="block"
+            >{{ h.guided ? "С преподавателем" : "Самостоятельный" }} · Вопросов {{ h.total }} ·
+            {{ h.minutes ? h.minutes + " мин" : "Без таймера"
+            }}{{ h.noReturn ? " · Без возврата" : "" }}</small
+          ></span
+        >
         <Button variant="outline" @click="reviewing = h.id">{{
           h.published ? "Результаты" : "Проверить ответы"
         }}</Button>

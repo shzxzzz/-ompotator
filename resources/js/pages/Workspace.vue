@@ -223,11 +223,10 @@ function pageLabel(label: string) {
           <tr v-for="item in items.data" :key="item.id">
             <td>
               <Link
-                v-if="section !== 'archive'"
                 class="detail-link"
-                :href="'/' + section + '/' + item.id"
+                :href="'/' + (section === 'archive' ? 'classrooms' : section) + '/' + item.id"
                 >{{ item.title || item.name || item.text }} <span aria-hidden="true">›</span></Link
-              ><template v-else>{{ item.title || item.name || item.text }}</template>
+              >
               <small v-if="item.topic_id" class="bank-topic">{{
                 topics.find((t) => t.id === item.topic_id)?.name
               }}</small>

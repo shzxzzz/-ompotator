@@ -56,6 +56,28 @@ const {
   save,
   refresh,
 } = useAttendance(props.room.live, props.room.closed);
+const finishing = ref(false);
+function finish() {
+  if (
+    finishing.value ||
+    !online.value ||
+    !window.confirm(
+      "Завершить занятие? Вход и отметка закроются, очередь очистится. В тестах и быстрых вопросах зафиксируются только сохранённые ответы. Отменить это действие нельзя.",
+    )
+  )
+    return;
+  finishing.value = true;
+  router.post(
+    "/classrooms/" + props.room.id + "/finish",
+    { confirmed: true },
+    {
+      preserveState: false,
+      onFinish: () => {
+        finishing.value = false;
+      },
+    },
+  );
+}
 const panel = ref("attendance");
 const search = ref(""),
   filter = ref("all");
@@ -119,8 +141,15 @@ function decide(id: number, accept: boolean) {
 }
 </script>
 <template>
-  <Head :title="room.title" /><AppShell>
-    <Link href="/classrooms">← Занятия</Link>
+  <Head :title="room.title" /><AppShell :archive="room.closed">
+    <div class="spread">
+      <Link :href="room.closed ? '/archive' : '/classrooms'"
+        >← {{ room.closed ? "Архив" : "Занятия" }}</Link
+      >
+      <Button v-if="!room.closed" variant="outline" :disabled="finishing || !online" @click="finish"
+        >Завершить занятие</Button
+      >
+    </div>
     <header class="page-heading ticket session">
       <div>
         <span class="live" :class="{ active: !room.closed }">{{
@@ -184,7 +213,7 @@ function decide(id: number, accept: boolean) {
       :send="sendQuick"
       :refresh="refresh"
     />
-    <nav class="room-tabs" aria-label="Раздел занятия">
+    <nav v-if="!room.closed" class="room-tabs" aria-label="Раздел занятия">
       <button :aria-pressed="panel === 'attendance'" @click="panel = 'attendance'">
         Посещаемость
       </button>
@@ -192,11 +221,22 @@ function decide(id: number, accept: boolean) {
         Очередь · {{ state?.queue?.waiting?.length ?? 0 }}
       </button>
     </nav>
-    <div class="room-layout" :class="{ 'show-queue': panel === 'queue' }">
+    <div class="room-layout" :class="{ 'show-queue': panel === 'queue', archived: room.closed }">
       <section class="journal">
         <div class="check-head">
           <h2><UserRoundCheck :size="21" />Посещаемость</h2>
-          <small role="status" :class="{ connected: online }">{{ connection }}</small>
+          <div class="export-links">
+            <small v-if="!room.closed || !online" role="status" :class="{ connected: online }">{{
+              connection
+            }}</small
+            ><a
+              v-for="format in ['xlsx', 'pdf']"
+              :key="format"
+              :href="'/classrooms/' + room.id + '/reports/attendance/' + format"
+              :aria-label="'Посещаемость ' + format"
+              >{{ format.toUpperCase() }}</a
+            >
+          </div>
         </div>
         <template v-if="state">
           <div v-if="separateList" class="stack">
@@ -275,6 +315,9 @@ function decide(id: number, accept: boolean) {
                   >{{ p.group }}<template v-if="p.extra"> · Нет в списке</template
                   ><template v-if="p.duplicate"> · Возможный дубликат № {{ p.id }}</template
                   ><template v-if="separateList && listView"> · По списку</template
+                  ><template v-else-if="room.closed">{{
+                    p.participant ? " · Участник № " + p.participant : " · Не вошёл"
+                  }}</template
                   ><template v-else-if="!p.participant"> · Не вошёл</template
                   ><template v-else>{{
                     p.recent ? " · На связи" : " · Давно нет связи"
@@ -299,7 +342,7 @@ function decide(id: number, accept: boolean) {
           </div>
         </template>
       </section>
-      <aside>
+      <aside v-if="!room.closed">
         <small v-if="!online || !state" role="status">{{ connection }}</small>
         <QueuePanel
           v-if="state?.queue"

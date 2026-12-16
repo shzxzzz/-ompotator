@@ -166,6 +166,11 @@ export function useAttendance(config: LiveConfig, ended = false) {
     return "ok";
   }
   function accept(next: Snapshot) {
+    if (next.closed && !ended) {
+      shutdown();
+      window.location.reload();
+      return;
+    }
     const previous = state.value;
     if (
       !previous ||

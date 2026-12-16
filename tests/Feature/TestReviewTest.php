@@ -6,10 +6,12 @@ use App\Models\Classroom;
 use App\Models\Question;
 use App\Models\TestTemplate;
 use App\Models\Topic;
+use App\Services\RoomReport;
 use App\Services\TestReview;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class TestReviewTest extends TestCase
@@ -118,6 +120,87 @@ class TestReviewTest extends TestCase
             $this->getJson($this->guestUrl)->assertJsonPath('quick.history.0.result.percent', $expected)->assertJsonPath('tests.active.task.position', 1)->assertJsonPath('tests.active.task.answer', '2');
             $previous = $id;
         }
+    }
+
+    public function test_end_closes_every_activity_and_preserves_grading_and_snapshot(): void
+    {
+        $base = '/classrooms/'.$this->room->id;
+        $this->postJson($this->teacherUrl, ['open' => true, 'epoch' => 0])->assertOk();
+        $this->postJson($this->guestUrl, ['epoch' => 1, 'revision' => 0])->assertOk();
+        $this->postJson($this->teacherUrl.'/queue', ['action' => 'toggle', 'open' => true, 'epoch' => 0])->assertOk();
+        $this->postJson($this->guestUrl.'/queue', ['action' => 'join', 'revision' => 0, 'epoch' => 1, 'reason' => DB::table('queue_reasons')->value('id'), 'reasonRevision' => 0])->assertOk();
+        $this->launch();
+        $this->act('answer', ['answer' => '12345'])->assertOk();
+        $quick = $this->manage('launch', ['quick' => true, 'type' => 'text', 'text' => 'Текст', 'previous' => 0])->assertOk()->json('quick.active.id');
+        $fields = ['quick' => true, 'run' => $quick];
+        $this->act('start', $fields)->assertOk();
+        $this->act('answer', $fields + ['answer' => '=SUM(1,2)'])->assertOk();
+        $this->postJson($base.'/finish', [])->assertUnprocessable();
+        $this->assertDatabaseCount('active_queue_entries', 1);
+        $this->post($base.'/finish', ['confirmed' => true])->assertRedirect($base);
+        $this->assertDatabaseCount('active_queue_entries', 0);
+        $this->assertDatabaseMissing('attempt_questions', ['locked_at' => null]);
+        $this->assertDatabaseMissing('test_runs', ['state' => 'open']);
+        $this->assertDatabaseHas('classrooms', ['id' => $this->room->id, 'status' => 'ended', 'attendance_open' => false, 'queue_open' => false]);
+        $this->getJson($this->guestUrl)->assertJsonPath('queue', null)->assertJsonPath('mine.present', true);
+        $this->act('answer', ['answer' => '0'])->assertConflict();
+        $this->get('/archive')->assertInertia(fn ($page) => $page->where('items.data.0.id', $this->room->id));
+        $before = $this->getJson($this->report)->assertJsonPath('students.0.percent', '50.00')->assertJsonPath('students.0.answers.1.status', 'Без ответа')->json();
+        Question::query()->update(['text' => 'Изменённый вопрос']);
+        $this->getJson($this->report)->assertJsonPath('columns', $before['columns'])->assertJsonPath('students.0.answers', $before['students'][0]['answers']);
+        $answer = $this->getJson($base.'/reviews/'.$quick)->assertJsonPath('pending', 1)->json('students.0.answers.0.id');
+        $this->manage('grade', $fields + ['answerId' => $answer, 'score' => '0.75'])->assertOk();
+        $this->manage('publish', $fields + ['reviewVersion' => 1])->assertOk();
+        $this->getJson($this->guestUrl)->assertJsonPath('quick.history.0.result.percent', '75.00');
+        $this->cookieFor('late')->post($this->path, $this->name)->assertForbidden();
+        $this->teacher();
+        $this->post($base.'/finish', ['confirmed' => true])->assertForbidden();
+        $this->get($base.'/reports/attendance/pdf')->assertForbidden();
+        $this->get($base.'/reports/'.$quick.'/xlsx')->assertForbidden();
+    }
+
+    public function test_exports_match_report_and_neutralize_formulas(): void
+    {
+        $this->launch();
+        $this->act('answer', ['answer' => '12345'])->assertOk();
+        $this->act('move', ['revision' => 1, 'to' => 2])->assertOk();
+        $this->act('answer', ['position' => 2, 'version' => 1, 'answer' => '=SUM(1,2)'])->assertOk();
+        $this->manage('close')->assertOk();
+        $url = '/classrooms/'.$this->room->id.'/reports/'.$this->run;
+        $file = tempnam(sys_get_temp_dir(), 'xlsx');
+        try {
+            file_put_contents($file, $this->get($url.'/xlsx')->assertOk()->streamedContent());
+            $book = IOFactory::load($file);
+            $this->assertSame(['Сводка', 'Ответы'], $book->getSheetNames());
+            $this->assertStringContainsString('Предварительный', $book->getSheet(0)->getCell('A4')->getValue());
+            $this->assertEquals(50, $book->getSheet(0)->getCell('G8')->getValue());
+            $cell = $book->getSheet(1)->getCell('G9');
+            $this->assertSame('=SUM(1,2)', $cell->getValue());
+            $this->assertSame('s', $cell->getDataType());
+        } finally {
+            unlink($file);
+        }
+        $pdf = $this->get($url.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertGreaterThanOrEqual(2, preg_match_all('~/Type\s*/Page\b~', $pdf));
+    }
+
+    public function test_random_variants_match_columns_by_snapshot_key_not_position(): void
+    {
+        $this->post('/tests', ['title' => 'Выборка', 'mode' => 'self_paced', 'method' => 'bank', 'count' => 1])->assertRedirect('/tests');
+        $this->template = TestTemplate::latest('id')->firstOrFail();
+        $this->launch();
+        $this->cookieFor('second')->post($this->path, ['name' => 'Второй Студент', 'group' => 'Б'])->assertRedirect();
+        $this->act('start')->assertOk();
+        // Pin two valid one-question draws so this check does not depend on chance.
+        $ids = Question::orderBy('id')->pluck('id');
+        foreach (DB::table('attempt_questions')->orderBy('id')->get() as $i => $row) {
+            DB::table('attempt_questions')->where('id', $row->id)->update(['question_key' => $ids[$i]]);
+        }
+        $this->manage('close')->assertOk();
+        $r = $this->getJson($this->report)->assertJsonCount(2, 'columns')->assertJsonPath('students.0.answers.0.key', $ids[0])->assertJsonPath('students.1.answers.0.key', $ids[1])->json();
+        $rows = RoomReport::results($this->room, $r)['details'];
+        $this->assertSame(['Без ответа', 'Не назначен', 'Не назначен', 'Без ответа'], array_column(array_slice($rows, 1), 8));
     }
 
     public function test_exact_partial_credit_and_decimal_normalization(): void

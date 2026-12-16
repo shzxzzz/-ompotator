@@ -6,6 +6,7 @@ use App\Models\Classroom;
 use App\Models\ClassroomRoster;
 use App\Models\Participant;
 use App\Services\ClassroomQueue;
+use App\Services\RoomReport;
 use App\Services\RoomUpdates;
 use App\Services\SelfPacedTests;
 use App\Services\TestReview;
@@ -46,6 +47,24 @@ class AttendanceController
         $socket = $request->validate(['socket_id' => ['required', 'string', 'regex:/^\d+\.\d+$/D', 'max:64']]);
 
         return response(RoomUpdates::authorize($channel, $socket['socket_id']), 200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store']);
+    }
+
+    public function download(Classroom $room, string $kind, string $format)
+    {
+        Gate::authorize('view', $room);
+        SelfPacedTests::expire($room->id);
+        $data = DB::transaction(function () use ($room, $kind) {
+            $room->refresh();
+            if ($kind === 'attendance') {
+                return RoomReport::attendance($room, $this->snapshot($room, null)['rows']);
+            }
+            $run = DB::table('test_runs')->where('classroom_id', $room->id)->where('id', $kind)->first();
+            abort_unless($run !== null, 404);
+
+            return RoomReport::results($room, TestReview::report($room, $run));
+        });
+
+        return RoomReport::download($data, $format, "room-{$room->id}-$kind");
     }
 
     public function report(Classroom $room, int $run)

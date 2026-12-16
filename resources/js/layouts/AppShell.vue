@@ -16,7 +16,8 @@ const initials = computed(() =>
     .toUpperCase(),
 );
 const menuOpen = ref(false);
-const activePath = computed(() => page.url.split("?")[0]);
+const props = defineProps<{ archive?: boolean }>();
+const activePath = computed(() => (props.archive ? "/archive" : page.url.split("?")[0]));
 const links = [
   { href: "/classrooms", label: "Занятия" },
   { href: "/groups", label: "Группы" },

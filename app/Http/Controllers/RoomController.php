@@ -9,6 +9,7 @@ use App\Models\ClassroomRoster;
 use App\Models\Participant;
 use App\Models\RosterStudent;
 use App\Services\RoomUpdates;
+use App\Services\SelfPacedTests;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\SvgWriter;
 use Illuminate\Http\Request;
@@ -59,6 +60,25 @@ class RoomController
             'people' => $people->map(fn ($p) => $p->toArray() + ['duplicate' => $counts[$key($p)] > 1]),
             'pending' => DB::table('guest_sessions')->whereIn('participant_id', $people->pluck('id'))->where('state', 'pending')->where('expires_at', '>', now())->get(['id', 'participant_id']),
         ]);
+    }
+
+    public function finish(Request $request, Classroom $room)
+    {
+        Gate::authorize('view', $room);
+        $request->validate(['confirmed' => 'required|accepted'], ['confirmed.required' => 'Подтвердите завершение занятия.']);
+        DB::transaction(function () use ($room) {
+            DB::update('UPDATE classrooms SET version=version WHERE id=?', [$room->id]);
+            if ($room->refresh()->status === 'ended') {
+                return;
+            }
+            SelfPacedTests::closeAll($room);
+            DB::table('guest_sessions')->whereIn('participant_id', Participant::where('classroom_id', $room->id)->select('id'))->where('state', 'pending')->update(['state' => 'rejected', 'updated_at' => now()]);
+            // The clear_queue trigger also removes entries and participant notices.
+            $room->update(['status' => 'ended', 'ended_at' => now(), 'attendance_open' => false, 'queue_open' => false]);
+            RoomUpdates::changed($room);
+        }, 5);
+
+        return redirect('/classrooms/'.$room->id);
     }
 
     public function decide(Request $request, Classroom $room, int $ticket)

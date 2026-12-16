@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import type { TestSender } from "@/lib/useAttendance";
 
 type Detail = {
+  key: number;
+  status: string;
   id: number;
   position: number;
   text: string;
@@ -28,6 +30,9 @@ type Student = {
   percent?: string;
 };
 type Report = {
+  room: string;
+  mode: string;
+  columns: { key: number; text: string }[];
   id: number;
   title: string;
   state: string;
@@ -55,9 +60,28 @@ const dialog = ref<HTMLDialogElement>(),
 const scores = ref<Record<number, string>>({});
 const current = computed(() => data.value?.students.find((s) => s.id === selected.value));
 const waiting = (s: Student) => s.answers.some((a) => a.score === null);
+const view = ref("detail"),
+  query = ref(""),
+  group = ref("");
+const groups = computed(() => [...new Set(data.value?.students.map((s) => s.group))].sort());
+const exportPath = location.pathname.replace(/\/$/, "") + "/reports/" + props.id + "/";
+const tabs = { detail: "Проверка", summary: "Сводка", matrix: "Ответы" };
 const list = computed(
-  () => data.value?.students.filter((s) => !onlyPending.value || waiting(s)) ?? [],
+  () =>
+    data.value?.students.filter(
+      (s) =>
+        (!onlyPending.value || waiting(s)) &&
+        (!group.value || group.value === s.group) &&
+        s.name.toLowerCase().includes(query.value.trim().toLowerCase()),
+    ) ?? [],
 );
+const matrix = computed(() =>
+  list.value.map((s) => ({ student: s, cells: new Map(s.answers.map((a) => [a.key, a])) })),
+);
+function inspect(s: Student) {
+  selected.value = s.id;
+  view.value = "detail";
+}
 const published = computed(() => data.value?.state === "published");
 let stopped = false,
   reading = false,
@@ -148,6 +172,10 @@ const label = (s: Student) =>
           published ? "Опубликовано" : data?.state === "closed" ? "Проверка" : "Наблюдение"
         }}</small>
         <h2>{{ data?.title ?? "Загрузка ответов…" }}</h2>
+        <small
+          >{{ data?.room }} ·
+          {{ data?.state === "open" ? "Приём открыт" : "Приём завершён" }}</small
+        >
       </div>
       <Button variant="ghost" size="icon" aria-label="Закрыть ответы" @click="dialog?.close()"
         ><X
@@ -158,6 +186,11 @@ const label = (s: Student) =>
     </p>
     <template v-if="data">
       <div class="review-stats">
+        <div><small>Участники</small><strong>{{ data.students.length }}</strong></div>
+        <div>
+          <small>Начали</small
+          ><strong>{{ data.students.filter((s) => s.phase !== "missed").length }}</strong>
+        </div>
         <div><small>Завершили</small><strong>{{ data.finished }}</strong></div>
         <div>
           <small>Не начали</small
@@ -188,9 +221,99 @@ const label = (s: Student) =>
         >
         <small v-else-if="!published">Публикация доступна после завершения приёма.</small>
       </div>
-      <div class="review-grid" :class="{ inspecting: current }">
+      <div class="report-controls">
+        <nav>
+          <button
+            v-for="(title, key) in tabs"
+            :key="key"
+            :aria-pressed="view === key"
+            @click="view = key"
+          >
+            {{ title }}
+          </button>
+        </nav>
+        <div class="export-links">
+          <a v-for="format in ['xlsx', 'pdf']" :key="format" :href="exportPath + format">{{
+            format.toUpperCase()
+          }}</a>
+        </div>
+        <input
+          type="search"
+          aria-label="Поиск по ФИО"
+          placeholder="Найти студента"
+          v-model="query"
+          @input="selected = undefined"
+        />
+        <select aria-label="Группа" v-model="group" @change="selected = undefined">
+          <option value="">Все группы</option>
+          <option v-for="g in groups" :key="g">{{ g }}</option>
+        </select>
+      </div>
+      <div v-if="view !== 'detail'" class="report-scroll" tabindex="0">
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th>Студент · Группа</th>
+              <template v-if="view === 'summary'"
+                ><th>Выполнено</th>
+                <th>Баллы</th>
+                <th>Итог</th>
+                <th>Попытка</th>
+                <th>Проверка</th></template
+              >
+              <template v-else
+                ><th v-for="q in data.columns" :key="q.key" class="report-question">
+                  <div>№ {{ q.key }} · {{ q.text }}</div>
+                </th></template
+              >
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="{ student: s, cells } in matrix" :key="s.id">
+              <th>
+                <button class="detail-link" @click="inspect(s)">{{ s.name }}</button
+                ><small>{{ s.group }} · № {{ s.id }}</small>
+              </th>
+              <template v-if="view === 'summary'">
+                <td>{{ s.progress ? format(s.progress) + "%" : "—" }}</td>
+                <td>{{ s.points ? format(s.points) + " / " + data.total : "—" }}</td>
+                <td>{{ s.percent ? format(s.percent) + "%" : "—" }}</td>
+                <td>{{ label(s) }}</td>
+                <td>
+                  {{
+                    waiting(s)
+                      ? "Ожидает проверки"
+                      : s.phase === "missed"
+                        ? "—"
+                        : s.phase === "running"
+                          ? "Черновик"
+                          : "Проверено"
+                  }}
+                </td></template
+              >
+              <template v-else
+                ><td v-for="q in data.columns" :key="q.key">
+                  <template v-if="cells.has(q.key)"
+                    >{{ cells.get(q.key)?.value || "Без ответа"
+                    }}<small
+                      >{{ cells.get(q.key)?.status }} ·
+                      {{
+                        cells.get(q.key)?.score ? format(cells.get(q.key)!.score!) + " из 1" : "—"
+                      }}</small
+                    ></template
+                  ><span v-else>Не назначен</span>
+                </td></template
+              >
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="!list.length">Нет подходящих студентов</p>
+      </div>
+      <div v-else class="review-grid" :class="{ inspecting: current }">
         <div class="review-people">
-          <p v-if="!list.length" class="editor-hint">Участников пока нет.</p>
+          <p v-if="!list.length" class="editor-hint">
+            {{ data.students.length ? "Нет подходящих студентов" : "Участников пока нет." }}
+          </p>
           <button
             v-for="s in list"
             :key="s.id"
@@ -198,7 +321,13 @@ const label = (s: Student) =>
             :aria-pressed="selected === s.id"
           >
             <strong>{{ s.name }}</strong
-            ><small>{{ s.group }} · {{ s.online ? "На связи" : "Нет связи" }} · № {{ s.id }}</small>
+            ><small
+              >{{ s.group
+              }}<template v-if="data.state === 'open'">
+                · {{ s.online ? "На связи" : "Нет связи" }}</template
+              >
+              · № {{ s.id }}</small
+            >
             <small
               >{{ label(s)
               }}<template v-if="s.progress"> · Выполнено {{ format(s.progress) }}%</template></small

@@ -50,6 +50,8 @@ Route::middleware(['auth', 'teacher.session'])->group(function () {
     Route::post('/roster/preview', [GroupController::class, 'preview']);
     Route::post('/roster/import', [GroupController::class, 'commit'])->block(15, 10);
     Route::get('/classrooms/{room}/reviews/{run}', [AttendanceController::class, 'report'])->whereNumber('run')->name('teacher.reviews');
+    Route::post('/classrooms/{room}/finish', [RoomController::class, 'finish']);
+    Route::get('/classrooms/{room}/reports/{kind}/{format}', [AttendanceController::class, 'download'])->where('kind', 'attendance|[0-9]+')->whereIn('format', ['pdf', 'xlsx']);
     Route::post('/classrooms', [RoomController::class, 'create']);
     Route::get('/classrooms/{room}', [RoomController::class, 'show']);
     Route::post('/classrooms/{room}/transfer/{ticket}', [RoomController::class, 'decide']);
