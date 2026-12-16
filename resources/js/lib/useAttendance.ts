@@ -29,7 +29,40 @@ export type RoomQueue = {
   revision?: number;
   notice?: "finished" | "skipped" | null;
 };
+export type Answer = number | number[] | string | null;
+export type Task = {
+  position: number;
+  version: number;
+  revision: number;
+  deadline: number | null;
+  text: string;
+  type: "single" | "multiple" | "boolean" | "text" | "numeric";
+  options: string[] | null;
+  answer: Answer;
+  answered: number;
+};
+type Run = {
+  id: number;
+  title: string;
+  minutes: number | null;
+  noReturn: boolean;
+  total: number;
+  phase?: "running" | "ready" | "submitted" | "timeout" | "closed" | "missed";
+  task?: Task;
+  started?: number;
+  finished?: number;
+};
+export type RoomTests = {
+  now: number;
+  templates?: { id: number; title: string }[];
+  active: Run | null;
+  history: Run[];
+};
+export type TestSender = (
+  data: Record<string, unknown>,
+) => Promise<"ok" | "conflict" | "invalid" | "offline">;
 type Snapshot = {
+  tests: RoomTests | null;
   queue: RoomQueue | null;
   version: number;
   epoch: number;
@@ -53,6 +86,7 @@ export function useAttendance(config: LiveConfig) {
   const path = location.pathname.replace(/\/$/, "") + "/attendance";
   const state = ref<Snapshot>(),
     saving = ref(false),
+    testError = ref(""),
     queueBusy = ref(false),
     queueError = ref(""),
     problem = ref(""),
@@ -77,8 +111,8 @@ export function useAttendance(config: LiveConfig) {
     window.clearTimeout(timer);
     if (!stopped) timer = window.setTimeout(refresh, live.value && online.value ? 6500 : 1200);
   }
-  async function request(payload?: Record<string, unknown>, queue = false) {
-    const response = await fetch(queue ? path + "/queue" : path, {
+  async function request(payload?: Record<string, unknown>, queue = false, test = false) {
+    const response = await fetch(test ? path + "/tests" : queue ? path + "/queue" : path, {
       method: payload ? "POST" : "GET",
       headers: {
         Accept: "application/json",
@@ -98,7 +132,13 @@ export function useAttendance(config: LiveConfig) {
     }
     if (!response.ok) {
       if (response.status === 409 || response.status === 422) {
-        (queue ? queueError : problem).value = (await response.json()).message;
+        const body = await response.json();
+        if (test) {
+          testError.value = body.message;
+          if (body.current) accept(body.current);
+          return response.status === 409 ? "conflict" : "invalid";
+        }
+        (queue ? queueError : problem).value = body.message;
         void refresh();
         return;
       }
@@ -106,9 +146,31 @@ export function useAttendance(config: LiveConfig) {
     }
     const next: Snapshot = await response.json();
     if (stopped) return;
-    if (!state.value || next.version >= state.value.version) state.value = next;
-    online.value = true;
+    accept(next);
+    return "ok";
   }
+  function accept(next: Snapshot) {
+    const previous = state.value;
+    if (
+      !previous ||
+      next.version > previous.version ||
+      (next.version === previous.version && (next.tests?.now ?? 0) >= (previous.tests?.now ?? 0))
+    )
+      state.value = next;
+    online.value = navigator.onLine;
+  }
+  const sendTest: TestSender = async (data) => {
+    if (!online.value || stopped) return "offline";
+    testError.value = "";
+    try {
+      return (await request(data, false, true)) ?? "offline";
+    } catch {
+      online.value = false;
+      testError.value = "Сервер не подтвердил действие. Проверьте состояние после подключения.";
+      void refresh();
+      return "offline";
+    }
+  };
   async function refresh() {
     if (stopped) return;
     if (reading) {
@@ -221,6 +283,8 @@ export function useAttendance(config: LiveConfig) {
   onUnmounted(shutdown);
   return {
     state,
+    sendTest,
+    testError,
     sendQueue,
     queueBusy,
     queueError,

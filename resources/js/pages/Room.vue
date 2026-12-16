@@ -13,6 +13,7 @@ import {
   CalendarDays,
   Clock3,
 } from "@lucide/vue";
+import TestPanel from "@/components/TestPanel.vue";
 import QueuePanel from "@/components/QueuePanel.vue";
 import AppShell from "@/layouts/AppShell.vue";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,8 @@ const dialog = ref<HTMLDialogElement>(),
   copied = ref(false);
 const {
   state,
+  testError,
+  sendTest,
   queueBusy,
   queueError,
   sendQueue,
@@ -150,6 +153,14 @@ function decide(id: number, accept: boolean) {
         ><Button variant="outline" @click="decide(t.id, false)">Отклонить</Button>
       </div>
     </section>
+    <TestPanel
+      v-if="state?.tests"
+      :tests="state.tests"
+      :online="online"
+      :error="testError"
+      :send="sendTest"
+      :refresh="refresh"
+    />
     <nav class="room-tabs" aria-label="Раздел занятия">
       <button :aria-pressed="panel === 'attendance'" @click="panel = 'attendance'">
         Посещаемость

@@ -7,10 +7,12 @@ use App\Models\ClassroomRoster;
 use App\Models\Participant;
 use App\Services\ClassroomQueue;
 use App\Services\RoomUpdates;
+use App\Services\SelfPacedTests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class AttendanceController
 {
@@ -45,8 +47,35 @@ class AttendanceController
         return response(RoomUpdates::authorize($channel, $socket['socket_id']), 200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store']);
     }
 
+    public function test(Request $request, Classroom $room)
+    {
+        $this->actor($request, $room);
+        SelfPacedTests::expire($room->id);
+        try {
+            $state = DB::transaction(function () use ($request, $room) {
+                DB::update('UPDATE classrooms SET version=version WHERE id=?', [$room->id]);
+                $room->refresh();
+                $actor = $this->actor($request, $room);
+                abort_unless($room->status === 'active', 409, 'Занятие завершено.');
+                (new SelfPacedTests($room))->apply($request, $actor);
+
+                return $this->snapshot($room, $actor);
+            }, 5);
+        } catch (HttpException $error) {
+            if ($error->getStatusCode() !== 409) {
+                throw $error;
+            }
+            $current = $this->read($request, $room);
+
+            return response()->json(['message' => $error->getMessage(), 'current' => $current->getData(true)], 409)->header('Cache-Control', 'no-store');
+        }
+
+        return response()->json($state)->header('Cache-Control', 'no-store');
+    }
+
     public function read(Request $request, Classroom $room)
     {
+        SelfPacedTests::expire($room->id);
         $state = DB::transaction(function () use ($request, $room) {
             $room->refresh();
             $actor = $this->actor($request, $room);
@@ -138,6 +167,7 @@ class AttendanceController
     private function snapshot(Classroom $room, ?Participant $actor): array
     {
         $state = ['open' => $room->status === 'active' && (bool) $room->attendance_open, 'closed' => $room->status !== 'active', 'epoch' => $room->attendance_epoch, 'version' => $room->version];
+        $state['tests'] = $room->status === 'active' ? (new SelfPacedTests($room))->view($actor) : null;
         $state['queue'] = (new ClassroomQueue($room))->snapshot($actor);
         $marks = DB::table('attendance_marks')->where('classroom_id', $room->id);
         if ($actor) {

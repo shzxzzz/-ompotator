@@ -58,7 +58,7 @@ watch(
       ><h2>{{ me.name }}</h2>
       <p>{{ me.group }} · Вы в комнате</p>
       <StudentAttendance :config="room.live" />
-      <p>Тест ещё не начат</p>
+
       <p>Быстрых вопросов нет</p>
     </template>
     <form v-else class="stack" @submit.prevent="submit">
