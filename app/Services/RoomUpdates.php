@@ -8,16 +8,22 @@ use Pusher\Pusher;
 
 final class RoomUpdates
 {
-    private static function client(): Pusher
+    private static function worker(int $roomId): int
+    {
+        return ($roomId - 1) % config('reverb.workers');
+    }
+
+    private static function client(int $roomId = 1): Pusher
     {
         $app = config('reverb.apps.apps.0');
+        $app['options']['port'] += self::worker($roomId);
 
         return new Pusher($app['key'], $app['secret'], $app['app_id'], $app['options'] + ['timeout' => 1]);
     }
 
     public static function settings(Classroom $room): array
     {
-        return ['channel' => 'room.'.$room->id, 'key' => config('reverb.apps.apps.0.key'), 'port' => config('reverb.apps.apps.0.options.port')];
+        return ['channel' => 'room.'.$room->id, 'key' => config('reverb.apps.apps.0.key'), 'port' => config('reverb.apps.apps.0.options.port') + self::worker($room->id), 'worker' => self::worker($room->id)];
     }
 
     public static function authorize(string $channel, string $socket): string
@@ -42,7 +48,7 @@ final class RoomUpdates
             return true;
         }
         try {
-            self::client()->trigger('private-room.'.$event->classroom_id, 'room.changed', ['version' => $event->room_version]);
+            self::client($event->classroom_id)->trigger('private-room.'.$event->classroom_id, 'room.changed', ['version' => $event->room_version]);
             DB::table('room_events')->where('id', $id)->update(['delivered_at' => now()]);
 
             return true;

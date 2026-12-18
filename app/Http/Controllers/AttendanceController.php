@@ -110,16 +110,19 @@ class AttendanceController
     public function read(Request $request, Classroom $room)
     {
         SelfPacedTests::expire($room->id);
-        $state = DB::transaction(function () use ($request, $room) {
+        [$state, $actor] = DB::transaction(function () use ($request, $room) {
             $room->refresh();
             $actor = $this->actor($request, $room);
 
-            if ($actor && $room->status === 'active' && (! $actor->last_seen_at || Carbon::parse($actor->last_seen_at)->lt(now()->subSeconds(10)))) {
-                $actor->update(['last_seen_at' => now()]);
-            }
-
-            return $this->snapshot($room, $actor);
+            return [$this->snapshot($room, $actor), $actor];
         }, 5);
+
+        // A heartbeat must not upgrade a SQLite read snapshot to a write transaction.
+        if ($actor && $room->status === 'active' && (! $actor->last_seen_at || Carbon::parse($actor->last_seen_at)->lt(now()->subSeconds(10)))) {
+            Participant::whereKey($actor->id)->where('session_generation', $actor->session_generation)
+                ->whereIn('classroom_id', Classroom::where('status', 'active')->select('id'))
+                ->update(['last_seen_at' => now()]);
+        }
 
         return response()->json($state)->header('Cache-Control', 'private, no-store');
     }
@@ -143,6 +146,7 @@ class AttendanceController
     public function write(Request $request, Classroom $room)
     {
         $state = DB::transaction(function () use ($request, $room) {
+            DB::update('UPDATE classrooms SET version=version WHERE id=?', [$room->id]);
             $room->refresh();
             $actor = $this->actor($request, $room);
             abort_unless($room->status === 'active', 409, 'Занятие завершено.');

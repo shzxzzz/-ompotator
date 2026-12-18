@@ -2356,3 +2356,22 @@ html:has(dialog:modal) {
     order: 3;
   }
 }
+
+.run-save {
+  flex-wrap: wrap;
+}
+.run-save button:focus-visible,
+.detail-trigger:focus-visible,
+.report-controls button:focus-visible,
+.student-tabs button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .review .report-controls input[type="search"],
+  .review .report-controls select,
+  .grade-line input,
+  .student-page select {
+    font-size: 16px;
+  }
+}

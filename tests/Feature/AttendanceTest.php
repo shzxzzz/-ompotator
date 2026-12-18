@@ -22,6 +22,20 @@ class AttendanceTest extends TestCase
         return Classroom::create(['teacher_id' => $owner->id, 'title' => 'Пара', 'public_code' => bin2hex(random_bytes(24)), 'admission_mode' => 'free']);
     }
 
+    public function test_guest_polling_requires_an_active_cookie_and_never_returns_the_roster(): void
+    {
+        $room = $this->room();
+        $path = '/join/'.$room->public_code;
+        $state = $path.'/attendance/state';
+        $this->getJson($state)->assertForbidden();
+        $this->withCookie('room_'.$room->id, 'owner')->post($path, ['name' => 'Студент', 'group' => 'А'])->assertRedirect();
+        $this->getJson($state)->assertOk()->assertJsonMissingPath('rows')->assertJsonMissingPath('pending')->assertJsonPath('mine.present', false);
+        $this->postJson($state, ['open' => true])->assertStatus(405);
+        $this->withCookie('room_'.$room->id, 'other')->getJson($state)->assertForbidden();
+        DB::table('guest_sessions')->update(['state' => 'revoked', 'revoked_at' => now()]);
+        $this->withCookie('room_'.$room->id, 'owner')->getJson($state)->assertForbidden();
+    }
+
     public function test_period_replay_and_manual_changes(): void
     {
         $r = $this->room();

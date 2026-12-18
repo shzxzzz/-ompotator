@@ -212,7 +212,7 @@ final class SelfPacedTests
                 return false;
             }
         }
-        abort_if($row->revision !== (int) $data['revision'], 409, 'Ответ изменился в другой вкладке. Загружена сохранённая версия.');
+        abort_if($row->revision !== (int) $data['revision'], 409, 'Ответ изменился в другой вкладке. Проверьте сохранённую версию.');
         if ($action === 'answer') {
             $value = $this->value($request->input('answer'), $this->question($run, $row));
         }

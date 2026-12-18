@@ -17,6 +17,13 @@ const props = defineProps<{
   refresh: () => Promise<void>;
 }>();
 const draft = ref<Answer>(props.task.answer);
+const serverAnswer = computed(() => {
+  const value = props.task.answer;
+  if (value === null) return "без ответа";
+  const options = props.task.options;
+  if (!options) return String(value);
+  return (Array.isArray(value) ? value : [Number(value)]).map((i) => options[i]).join(", ");
+});
 const dirty = ref(false),
   saving = ref(false),
   moving = ref(false),
@@ -63,14 +70,22 @@ watch(
   () => props.task.revision,
   () => {
     if (saving.value) return;
-    if (dirty.value && !same(draft.value, props.task.answer)) conflict.value = true;
-    else restore();
+    reconcile();
   },
 );
+function reconcile() {
+  if (!dirty.value || same(draft.value, props.task.answer)) restore();
+  else conflict.value = true;
+}
+function keepLocal() {
+  if (!props.online || expired.value || saving.value) return;
+  revision = props.task.revision;
+  conflict.value = false;
+  void flush();
+}
 function change(value: Answer) {
   draft.value = value;
   dirty.value = true;
-  conflict.value = false;
   clearTimeout(debounce);
   debounce = window.setTimeout(flush, 350);
 }
@@ -99,8 +114,8 @@ async function flush(): Promise<boolean> {
   });
   saving.value = false;
   if (disposed) return false;
-  if (status === "conflict") {
-    restore();
+  if (status === "conflict" || (status !== "ok" && props.task.revision !== revision)) {
+    reconcile();
     return false;
   }
   if (status !== "ok") {
@@ -108,12 +123,12 @@ async function flush(): Promise<boolean> {
     return false;
   }
   if (props.task.revision !== revision + 1) {
-    restore();
+    reconcile();
     return false;
   }
   revision = props.task.revision;
   if (!same(answer, draft.value)) return flush();
-  dirty.value = false;
+  restore();
   return true;
 }
 watch(
@@ -210,11 +225,19 @@ async function finish() {
                     ? "Ответ сохранён"
                     : "Пока без ответа"
       }}</small>
-      <button v-if="conflict" @click="restore">Загрузить ответ</button>
+      <template v-if="conflict"
+        ><button type="button" @click="restore">Принять сохранённый</button>
+        <button type="button" :disabled="saving || !online || expired" @click="keepLocal">
+          Сохранить мой
+        </button></template
+      >
       <button v-else-if="draft !== null && !expired" :disabled="moving" @click="change(null)">
         Очистить
       </button>
     </div>
+    <p v-if="conflict" class="answer-copy" role="alert">
+      Ваш ввод пока сохранён только в этой вкладке. На сервере — {{ serverAnswer }}.
+    </p>
     <p v-if="quick" class="editor-hint">
       Ответ можно менять до закрытия вопроса. Балл не входит в тест.
     </p>

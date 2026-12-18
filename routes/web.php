@@ -6,7 +6,11 @@ use App\Http\Controllers\QuestionController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Inertia\Inertia;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 
@@ -50,6 +54,7 @@ Route::middleware(['auth', 'teacher.session'])->group(function () {
     Route::post('/roster/preview', [GroupController::class, 'preview']);
     Route::post('/roster/import', [GroupController::class, 'commit'])->block(15, 10);
     Route::get('/classrooms/{room}/reviews/{run}', [AttendanceController::class, 'report'])->whereNumber('run')->name('teacher.reviews');
+    Route::delete('/classrooms/{room}', [RoomController::class, 'remove']);
     Route::post('/classrooms/{room}/finish', [RoomController::class, 'finish']);
     Route::get('/classrooms/{room}/reports/{kind}/{format}', [AttendanceController::class, 'download'])->where('kind', 'attendance|[0-9]+')->whereIn('format', ['pdf', 'xlsx']);
     Route::post('/classrooms', [RoomController::class, 'create']);
@@ -57,6 +62,16 @@ Route::middleware(['auth', 'teacher.session'])->group(function () {
     Route::post('/classrooms/{room}/transfer/{ticket}', [RoomController::class, 'decide']);
 });
 Route::get('/join/{room:public_code}', [RoomController::class, 'guest']);
+// Read-only guest polling authenticates the encrypted room cookie on every request.
+// Keep the full web session on navigation, periodic renewal and all mutations.
+Route::get('/join/{room:public_code}/attendance/state', [AttendanceController::class, 'read'])
+    ->name('guest.attendance.state')
+    ->withoutMiddleware([
+        StartSession::class,
+        ShareErrorsFromSession::class,
+        PreventRequestForgery::class,
+        HandleInertiaRequests::class,
+    ]);
 Route::post('/join/{room:public_code}', [RoomController::class, 'join'])->middleware('throttle:guest-entry');
 
 foreach (['teacher' => '/classrooms/{room}/attendance', 'guest' => '/join/{room:public_code}/attendance'] as $role => $path) {

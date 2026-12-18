@@ -17,6 +17,7 @@ interface Item {
   type?: string;
   mode?: string;
   status?: string;
+  ended_at?: string | null;
   created_at: string;
 }
 interface Pagination {
@@ -94,6 +95,14 @@ watch(
     search.value = q;
   },
 );
+function deletionDate(item: Item) {
+  if (!item.ended_at) return "";
+  const date = new Date(item.ended_at);
+  date.setUTCDate(date.getUTCDate() + 365);
+  return date.getTime() - Date.now() <= 30 * 86400000
+    ? date.toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })
+    : "";
+}
 function applySearch(clear = false) {
   if (clear) {
     search.value = "";
@@ -226,6 +235,9 @@ function pageLabel(label: string) {
                 class="detail-link"
                 :href="'/' + (section === 'archive' ? 'classrooms' : section) + '/' + item.id"
                 >{{ item.title || item.name || item.text }} <span aria-hidden="true">›</span></Link
+              >
+              <small v-if="section === 'archive' && deletionDate(item)" class="bank-topic"
+                >Автоудаление {{ deletionDate(item) }}</small
               >
               <small v-if="item.topic_id" class="bank-topic">{{
                 topics.find((t) => t.id === item.topic_id)?.name

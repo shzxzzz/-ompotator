@@ -8,6 +8,7 @@ use App\Models\ClassroomGroup;
 use App\Models\ClassroomRoster;
 use App\Models\Participant;
 use App\Models\RosterStudent;
+use App\Services\ArchiveRetention;
 use App\Services\RoomUpdates;
 use App\Services\SelfPacedTests;
 use Endroid\QrCode\QrCode;
@@ -60,6 +61,15 @@ class RoomController
             'people' => $people->map(fn ($p) => $p->toArray() + ['duplicate' => $counts[$key($p)] > 1]),
             'pending' => DB::table('guest_sessions')->whereIn('participant_id', $people->pluck('id'))->where('state', 'pending')->where('expires_at', '>', now())->get(['id', 'participant_id']),
         ]);
+    }
+
+    public function remove(Request $request, Classroom $room)
+    {
+        Gate::authorize('view', $room);
+        $request->validate(['confirmed' => 'required|accepted']);
+        ArchiveRetention::remove($room);
+
+        return redirect('/archive')->with('status', 'Занятие удалено.');
     }
 
     public function finish(Request $request, Classroom $room)
@@ -154,6 +164,8 @@ class RoomController
         }
         $d = $request->validate(['seat' => 'nullable|integer', 'name' => 'nullable|string|max:180', 'group' => 'required|string|max:80', 'restore' => 'boolean']);
         DB::transaction(function () use ($token, $d, $room) {
+            // Reserve the SQLite writer before reading the session and roster.
+            DB::update('UPDATE classrooms SET version=version WHERE id=?', [$room->id]);
             abort_unless($room->refresh()->status === 'active', 403);
             if ($this->session($room, $token)) {
                 return;

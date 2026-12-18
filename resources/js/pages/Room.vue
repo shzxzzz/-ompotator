@@ -38,6 +38,8 @@ const props = defineProps<{
   }[];
   pending: { id: number; participant_id: number }[];
 }>();
+const finishing = ref(false),
+  removing = ref(false);
 const dialog = ref<HTMLDialogElement>(),
   copied = ref(false);
 const {
@@ -55,8 +57,27 @@ const {
   problem,
   save,
   refresh,
-} = useAttendance(props.room.live, props.room.closed);
-const finishing = ref(false);
+} = useAttendance(props.room.live, props.room.closed, () => finishing.value || removing.value);
+
+function removeArchive() {
+  if (
+    removing.value ||
+    !window.confirm(
+      "Удалить занятие «" +
+        props.room.title +
+        "» из архива? Посещаемость, ответы и результаты всех студентов будут удалены без возможности отмены.",
+    )
+  )
+    return;
+  removing.value = true;
+  router.delete("/classrooms/" + props.room.id, {
+    data: { confirmed: true },
+    onFinish: () => {
+      removing.value = false;
+    },
+  });
+}
+
 function finish() {
   if (
     finishing.value ||
@@ -148,6 +169,9 @@ function decide(id: number, accept: boolean) {
       >
       <Button v-if="!room.closed" variant="outline" :disabled="finishing || !online" @click="finish"
         >Завершить занятие</Button
+      >
+      <Button v-else variant="outline" :disabled="removing || !online" @click="removeArchive"
+        >Удалить из архива</Button
       >
     </div>
     <header class="page-heading ticket session">

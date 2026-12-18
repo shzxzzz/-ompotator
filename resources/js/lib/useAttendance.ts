@@ -1,9 +1,9 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { router } from "@inertiajs/vue3";
+
 import Echo from "laravel-echo";
 import Pusher from "pusher-js";
 
-export type LiveConfig = { key: string; port: number; channel: string };
+export type LiveConfig = { key: string; port: number; worker?: number; channel: string };
 type Mark = { present: boolean; revision: number; time: string | null };
 export type AttendanceRow = Mark & {
   id: number;
@@ -96,7 +96,7 @@ function xsrf() {
   );
 }
 
-export function useAttendance(config: LiveConfig, ended = false) {
+export function useAttendance(config: LiveConfig, ended = false, navigating = () => false) {
   const path = location.pathname.replace(/\/$/, "") + "/attendance";
   const state = ref<Snapshot>(),
     saving = ref(false),
@@ -127,8 +127,11 @@ export function useAttendance(config: LiveConfig, ended = false) {
     if (!stopped)
       timer = window.setTimeout(refresh, (live.value || ended) && online.value ? 6500 : 1200);
   }
+  let renewSessionAt = Date.now() + 15 * 60_000;
   async function request(payload?: Record<string, unknown>, queue = false, test = false) {
-    const response = await fetch(test ? path + "/tests" : queue ? path + "/queue" : path, {
+    const lightRead = !payload && path.startsWith("/join/") && Date.now() < renewSessionAt;
+    const endpoint = test ? "/tests" : queue ? "/queue" : lightRead ? "/state" : "";
+    const response = await fetch(path + endpoint, {
       method: payload ? "POST" : "GET",
       headers: {
         Accept: "application/json",
@@ -140,18 +143,31 @@ export function useAttendance(config: LiveConfig, ended = false) {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
     });
     if (stopped) return;
-    if ([401, 403, 419].includes(response.status)) {
+    if ([401, 403, 404, 419].includes(response.status)) {
+      if (navigating()) return;
       state.value = undefined;
       shutdown();
-      router.reload();
+      window.location.reload();
       return;
     }
+    if (response.ok && !lightRead) renewSessionAt = Date.now() + 15 * 60_000;
     if (!response.ok) {
       if (response.status === 409 || response.status === 422) {
         const body = await response.json();
         if (test) {
           (payload?.quick ? quickError : testError).value = body.message;
           if (body.current) accept(body.current);
+          const run = body.current?.[payload?.quick ? "quick" : "tests"]?.active;
+          if (
+            payload?.action === "answer" &&
+            response.status === 409 &&
+            run?.id === payload.run &&
+            run?.task?.version === payload.version &&
+            run?.task?.revision !== payload.revision
+          ) {
+            // The form shows both versions and offers a choice for this question.
+            (payload.quick ? quickError : testError).value = "";
+          }
           return response.status === 409 ? "conflict" : "invalid";
         }
         (queue ? queueError : problem).value = body.message;
@@ -167,6 +183,7 @@ export function useAttendance(config: LiveConfig, ended = false) {
   }
   function accept(next: Snapshot) {
     if (next.closed && !ended) {
+      if (navigating()) return;
       shutdown();
       window.location.reload();
       return;
@@ -276,6 +293,7 @@ export function useAttendance(config: LiveConfig, ended = false) {
       key: config.key,
       wsHost: location.hostname,
       wsPort: config.port,
+      wsPath: tls && config.worker ? "/ws/" + config.worker : "",
       wssPort: Number(location.port) || 443,
       forceTLS: tls,
       enabledTransports: ["ws", "wss"],

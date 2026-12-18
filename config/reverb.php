@@ -2,6 +2,7 @@
 
 // Server settings are merged from the installed Reverb package.
 return [
+    'workers' => max(1, min(5, (int) env('REVERB_WORKERS', 1))),
     'apps' => ['provider' => 'config', 'apps' => [[
         'app_id' => env('REVERB_APP_ID', 'comolator'),
         'key' => env('REVERB_APP_KEY', 'comolator'),

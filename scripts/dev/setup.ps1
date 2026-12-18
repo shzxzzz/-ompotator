@@ -19,4 +19,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Migrations failed.' }
 npm run build
 if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
 Write-Host 'Ready. Create your account: php artisan teacher:create'
-Write-Host 'Run: php artisan serve --host=127.0.0.1 --port=8000'
+Write-Host 'Run: node scripts/dev/start.mjs'

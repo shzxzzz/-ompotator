@@ -25,7 +25,7 @@ class WorkspaceController
             'groups' => ClassGroup::query()->where('teacher_id', $owner)->select(['id', 'name', 'created_at']),
             'questions' => Question::query()->where('teacher_id', $owner)->select(['id', 'text', 'type', 'topic_id', 'created_at']),
             'tests' => TestTemplate::query()->where('teacher_id', $owner)->select(['id', 'title', 'mode', 'created_at']),
-            default => Classroom::query()->where('teacher_id', $owner)->where('status', $section === 'archive' ? 'ended' : 'active')->select(['id', 'title', 'status', 'created_at']),
+            default => Classroom::query()->where('teacher_id', $owner)->where('status', $section === 'archive' ? 'ended' : 'active')->select(['id', 'title', 'status', 'created_at', 'ended_at']),
         };
         $column = match ($section) {
             'groups' => 'name', 'questions' => 'text', default => 'title'
