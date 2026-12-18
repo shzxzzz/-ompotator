@@ -1,3 +1,4 @@
+export const questionChannel = "comolator:questions";
 export const types = {
   single: "Один вариант",
   multiple: "Несколько вариантов",

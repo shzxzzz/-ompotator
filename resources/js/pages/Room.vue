@@ -163,7 +163,7 @@ function decide(id: number, accept: boolean) {
 </script>
 <template>
   <Head :title="room.title" /><AppShell :archive="room.closed">
-    <div class="spread">
+    <div class="spread session-nav">
       <Link :href="room.closed ? '/archive' : '/classrooms'"
         >← {{ room.closed ? "Архив" : "Занятия" }}</Link
       >
@@ -186,7 +186,6 @@ function decide(id: number, accept: boolean) {
           ><span><Clock3 :size="17" />{{ room.date.split(" ")[1] }}</span>
         </p>
       </div>
-      <div class="graph" aria-hidden="true"></div>
       <div class="section-count" v-if="!room.closed">
         <button aria-label="Увеличить QR-код" @click="dialog?.showModal()">
           <img :src="qr" alt="QR-код занятия" /></button

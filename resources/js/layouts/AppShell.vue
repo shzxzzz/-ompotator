@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { Link, usePage } from "@inertiajs/vue3";
-import { Menu, X, LogOut } from "@lucide/vue";
+import { Menu, X, LogOut, BookOpen, UsersRound, Files, ClipboardList, Archive } from "@lucide/vue";
 import Brand from "@/components/Brand.vue";
 import { Button } from "@/components/ui/button";
 import type { SharedProps } from "@/types";
@@ -19,11 +19,11 @@ const menuOpen = ref(false);
 const props = defineProps<{ archive?: boolean }>();
 const activePath = computed(() => (props.archive ? "/archive" : page.url.split("?")[0]));
 const links = [
-  { href: "/classrooms", label: "Занятия" },
-  { href: "/groups", label: "Группы" },
-  { href: "/questions", label: "Банк вопросов" },
-  { href: "/tests", label: "Тесты" },
-  { href: "/archive", label: "Архив" },
+  { icon: BookOpen, href: "/classrooms", label: "Занятия" },
+  { icon: UsersRound, href: "/groups", label: "Группы" },
+  { icon: Files, href: "/questions", label: "Банк вопросов" },
+  { icon: ClipboardList, href: "/tests", label: "Тесты" },
+  { icon: Archive, href: "/archive", label: "Архив" },
 ];
 </script>
 <template>
@@ -57,7 +57,7 @@ const links = [
             activePath === item.href || activePath.startsWith(item.href + '/') ? 'page' : undefined
           "
           @click="menuOpen = false"
-          >{{ item.label }}</Link
+          ><component :is="item.icon" aria-hidden="true" />{{ item.label }}</Link
         >
       </nav>
       <div class="account-nav">

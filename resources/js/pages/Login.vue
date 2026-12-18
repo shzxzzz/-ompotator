@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm, usePage } from "@inertiajs/vue3";
-import { ArrowUpRight } from "@lucide/vue";
+import { ref } from "vue";
+import { ArrowUpRight, Eye, EyeOff, ArrowRight } from "@lucide/vue";
 import Brand from "@/components/Brand.vue";
 
 import FormField from "@/components/FormField.vue";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SharedProps } from "@/types";
 const page = usePage<SharedProps>();
+const visible = ref(false);
 const form = useForm({ email: "", password: "" });
 function submit() {
   form.post("/login", { onFinish: () => form.reset("password") });
@@ -23,13 +25,10 @@ function submit() {
     </header>
     <main class="container auth-main">
       <aside class="auth-context">
-        <div class="graph" aria-hidden="true"></div>
+        <img class="login-art" src="../../images/notebook.svg" alt="" />
         <div>
-          <h2>Вы студент?</h2>
-          <p>
-            Откройте ссылку занятия или отсканируйте QR-код преподавателя. Входить в аккаунт не
-            нужно.
-          </p>
+          <h2>Студентам</h2>
+          <p>Откройте ссылку преподавателя или отсканируйте QR-код занятия. Аккаунт не нужен.</p>
         </div>
       </aside>
       <section class="login-panel" aria-labelledby="login-title">
@@ -38,7 +37,7 @@ function submit() {
           {{ page.props.flash.status }}
         </p>
         <form class="form-stack" @submit.prevent="submit">
-          <FormField id="email" label="Email" :error="form.errors.email"
+          <FormField id="email" label="Электронная почта" :error="form.errors.email"
             ><Input
               id="email"
               v-model="form.email"
@@ -50,18 +49,26 @@ function submit() {
               :aria-invalid="!!form.errors.email"
               aria-describedby="email-help" /></FormField
           ><FormField id="password" label="Пароль" :error="form.errors.password"
-            ><Input
-              id="password"
-              v-model="form.password"
-              type="password"
-              name="password"
-              autocomplete="current-password"
-              required
-              :aria-invalid="!!form.errors.password"
-              aria-describedby="password-help" /></FormField
-          ><Button type="submit" :disabled="form.processing" class="full-width">{{
-            form.processing ? "Входим…" : "Войти в кабинет"
-          }}</Button>
+            ><div class="secret-field">
+              <Input
+                id="password"
+                v-model="form.password"
+                :type="visible ? 'text' : 'password'"
+                name="password"
+                autocomplete="current-password"
+                required
+                :aria-invalid="!!form.errors.password"
+                aria-describedby="password-help"
+              /><button
+                type="button"
+                :aria-label="visible ? 'Скрыть пароль' : 'Показать пароль'"
+                @click="visible = !visible"
+              >
+                <EyeOff v-if="visible" /><Eye v-else />
+              </button></div></FormField
+          ><Button type="submit" :disabled="form.processing" class="full-width"
+            >{{ form.processing ? "Входим…" : "Войти в кабинет" }}<ArrowRight
+          /></Button>
         </form>
       </section>
     </main>

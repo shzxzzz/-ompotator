@@ -1,7 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { Head, Link, router } from "@inertiajs/vue3";
-import { BookOpen, Users, Files, ClipboardList, Archive, Search, X } from "@lucide/vue";
+import {
+  BookOpen,
+  Users,
+  Files,
+  ClipboardList,
+  Archive,
+  Search,
+  X,
+  Plus,
+  ChevronRight,
+  CircleDot,
+  ListChecks,
+  ToggleLeft,
+  Hash,
+  TextCursorInput,
+  UserRound,
+  Presentation,
+} from "@lucide/vue";
 import TopicManager from "@/components/TopicManager.vue";
 import WorkspaceActions from "@/components/WorkspaceActions.vue";
 import AppShell from "@/layouts/AppShell.vue";
@@ -42,7 +59,6 @@ const props = defineProps<{
 const sections = {
   classrooms: {
     title: "Занятия",
-    subtitle: "Отдельная комната для каждой пары.",
     empty: "Активных занятий пока нет",
     detail: "Здесь будут комнаты занятий, которые вы проводите.",
     icon: BookOpen,
@@ -50,7 +66,6 @@ const sections = {
   },
   groups: {
     title: "Группы",
-    subtitle: "Списки студентов для ваших занятий.",
     empty: "Групп пока нет",
     detail: "Здесь будут ваши группы и списки студентов.",
     icon: Users,
@@ -58,7 +73,6 @@ const sections = {
   },
   questions: {
     title: "Банк вопросов",
-    subtitle: "Вопросы и темы для проверки знаний.",
     empty: "Банк вопросов пока пуст",
     detail: "Здесь будут вопросы, подготовленные вами для тестов.",
     icon: Files,
@@ -66,7 +80,6 @@ const sections = {
   },
   tests: {
     title: "Тесты",
-    subtitle: "Подготовленные наборы вопросов.",
     empty: "Тестов пока нет",
     detail: "Здесь будут ваши шаблоны для проведения тестирования.",
     icon: ClipboardList,
@@ -74,13 +87,13 @@ const sections = {
   },
   archive: {
     title: "Архив",
-    subtitle: "Завершённые занятия и их результаты.",
     empty: "Архив пока пуст",
     detail: "Завершённые занятия сохраняются здесь вместе с результатами.",
     icon: Archive,
     column: "Занятие",
   },
 };
+const topicNames = computed(() => new Map(props.topics.map((topic) => [topic.id, topic.name])));
 const config = computed(() => sections[props.section]);
 const topic = ref(props.filters.topic);
 watch(
@@ -124,6 +137,15 @@ function applySearch(clear = false) {
     },
   );
 }
+const symbols: Record<string, typeof CircleDot> = {
+  single: CircleDot,
+  multiple: ListChecks,
+  boolean: ToggleLeft,
+  numeric: Hash,
+  text: TextCursorInput,
+  self_paced: UserRound,
+  teacher_led: Presentation,
+};
 const typeNames: Record<string, string> = {
   single: "Один вариант",
   multiple: "Несколько вариантов",
@@ -143,33 +165,30 @@ function pageLabel(label: string) {
 }
 </script>
 <template>
-  <Head :title="config.title" /><AppShell
-    ><header class="page-heading ticket">
-      <div>
-        <h1>{{ config.title }}</h1>
-        <p>{{ config.subtitle }}</p>
-      </div>
-      <div class="graph" aria-hidden="true"></div>
-      <div class="section-count">
-        <strong>{{ items.total }}</strong>
-        <span>{{ filters.q ? "Найдено" : section === "classrooms" ? "Активных" : "Всего" }}</span>
-      </div>
-    </header>
-    <section :aria-label="config.title">
-      <WorkspaceActions
-        v-if="section === 'groups' || section === 'classrooms'"
-        :section="section"
-        :groups="groups"
-        :preview="preview"
-      />
-      <div v-if="section === 'questions' || section === 'tests'" class="tools">
-        <TopicManager v-if="section === 'questions'" :topics="topics" />
-        <Button as-child
-          ><Link :href="'/' + section + '/new'">{{
-            section === "questions" ? "Новый вопрос" : "Новый тест"
-          }}</Link></Button
-        >
-      </div>
+  <Head :title="config.title" /><AppShell>
+    <section :aria-label="config.title" class="register">
+      <header class="register-heading">
+        <h1>
+          {{ config.title }}
+          <span :aria-label="(filters.q || filters.topic ? 'Найдено ' : 'Всего ') + items.total">{{
+            items.total
+          }}</span>
+        </h1>
+        <WorkspaceActions
+          v-if="section === 'groups' || section === 'classrooms'"
+          :section="section"
+          :groups="groups"
+          :preview="preview"
+        />
+        <div v-if="section === 'questions' || section === 'tests'" class="tools">
+          <TopicManager v-if="section === 'questions'" :topics="topics" />
+          <Button as-child
+            ><Link :href="'/' + section + '/new'"
+              ><Plus />{{ section === "questions" ? "Новый вопрос" : "Новый тест" }}</Link
+            ></Button
+          >
+        </div>
+      </header>
       <form class="list-toolbar" role="search" @submit.prevent="applySearch()">
         <div class="search-field">
           <Search aria-hidden="true" /><Input
@@ -196,29 +215,39 @@ function pageLabel(label: string) {
           searching ? "Ищем…" : "Найти"
         }}</Button
         ><Button
+          size="icon"
+          aria-label="Сбросить фильтры"
+          title="Сбросить фильтры"
           :class="{ invisible: !filters.q && !filters.topic }"
           :disabled="!filters.q && !filters.topic"
           variant="ghost"
           type="button"
           @click="applySearch(true)"
-          ><X aria-hidden="true" />Сбросить</Button
-        >
+          ><X aria-hidden="true"
+        /></Button>
       </form>
       <div v-if="items.data.length === 0" class="empty-state" role="status">
         <component :is="config.icon" aria-hidden="true" />
-        <h2>{{ filters.q ? "Ничего не найдено" : config.empty }}</h2>
-        <p>{{ filters.q ? "Измените запрос или сбросьте поиск." : config.detail }}</p>
-        <Button v-if="filters.q" variant="outline" type="button" @click="applySearch(true)"
+        <h2>{{ filters.q || filters.topic ? "Ничего не найдено" : config.empty }}</h2>
+        <p>
+          {{ filters.q || filters.topic ? "Измените запрос или сбросьте поиск." : config.detail }}
+        </p>
+        <Button
+          v-if="filters.q || filters.topic"
+          variant="outline"
+          type="button"
+          @click="applySearch(true)"
           >Сбросить поиск</Button
         >
       </div>
-      <table v-else class="data-table">
+      <table v-else class="data-table" :class="{ 'bank-list': section === 'questions' }">
         <caption class="sr-only">
           {{ config.title }}
         </caption>
         <thead>
           <tr>
             <th scope="col">{{ config.column }}</th>
+            <th v-if="section === 'questions'" class="topic-column" scope="col">Тема</th>
             <th
               v-if="section === 'questions' || section === 'tests' || section === 'archive'"
               scope="col"
@@ -229,24 +258,38 @@ function pageLabel(label: string) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in items.data" :key="item.id">
+          <tr v-for="(item, index) in items.data" :key="item.id">
             <td>
+              <span class="entry-no" aria-hidden="true">{{
+                String((items.from ?? 1) + index).padStart(2, "0")
+              }}</span>
               <Link
                 class="detail-link"
                 :href="'/' + (section === 'archive' ? 'classrooms' : section) + '/' + item.id"
-                >{{ item.title || item.name || item.text }} <span aria-hidden="true">›</span></Link
+                >{{ item.title || item.name || item.text }}</Link
               >
               <small v-if="section === 'archive' && deletionDate(item)" class="bank-topic"
                 >Автоудаление {{ deletionDate(item) }}</small
               >
-              <small v-if="item.topic_id" class="bank-topic">{{
-                topics.find((t) => t.id === item.topic_id)?.name
+              <small v-if="item.topic_id" class="bank-topic mobile-topic">{{
+                topicNames.get(item.topic_id ?? 0)
               }}</small>
             </td>
-            <td v-if="section === 'questions' || section === 'tests' || section === 'archive'">
-              {{ typeNames[item.type || item.mode || item.status || ""] || "" }}
+            <td v-if="section === 'questions'" class="topic-column">
+              {{ topicNames.get(item.topic_id ?? 0) }}
             </td>
-            <td>{{ date(item.created_at) }}</td>
+            <td v-if="section === 'questions' || section === 'tests' || section === 'archive'">
+              <span class="entry-type"
+                ><component
+                  v-if="symbols[item.type || item.mode || '']"
+                  :is="symbols[item.type || item.mode || '']"
+                  aria-hidden="true"
+                />{{ typeNames[item.type || item.mode || item.status || ""] || "" }}</span
+              >
+            </td>
+            <td>
+              {{ date(item.created_at) }} <ChevronRight class="entry-arrow" aria-hidden="true" />
+            </td>
           </tr>
         </tbody>
       </table>

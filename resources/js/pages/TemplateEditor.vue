@@ -1,10 +1,23 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch, nextTick, onScopeDispose } from "vue";
 import { Head, Link, router, useForm } from "@inertiajs/vue3";
-import { ArrowLeft, ArrowUp, ArrowDown, Trash2, X, Eye } from "@lucide/vue";
+import {
+  ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  X,
+  Eye,
+  Minus,
+  Plus,
+  ArrowUpRight,
+} from "@lucide/vue";
 import { Button } from "@/components/ui/button";
+import { useEventListener } from "@vueuse/core";
+import TopicSelect from "@/components/TopicSelect.vue";
+import TopicManager from "@/components/TopicManager.vue";
 import AppShell from "@/layouts/AppShell.vue";
-import { types, type BankItem, type Topic } from "@/lib/bank";
+import { questionChannel, types, type BankItem, type Topic } from "@/lib/bank";
 const methods = { fixed: "Вручную", bank: "Из всего банка", topics: "По темам" };
 type Template = {
   id: number;
@@ -37,6 +50,31 @@ const form = useForm({
 const preview = ref<HTMLDialogElement>(),
   search = ref(""),
   filter = ref(0);
+watch(
+  () => props.topics,
+  (topics) => {
+    if (filter.value && !topics.some((topic) => topic.id === filter.value)) filter.value = 0;
+    const counts = new Map(form.quotas.map((q) => [q.id, q.count]));
+    form.quotas = topics.map(({ id }) => ({ id, count: counts.get(id) ?? 0 }));
+  },
+);
+async function topicCreated(id: number) {
+  await nextTick();
+  document.getElementById("quota-" + id)?.focus();
+}
+let addingQuestion = false;
+function refreshBank() {
+  if (!addingQuestion) return;
+  addingQuestion = false;
+  router.reload({ only: ["questions", "topics"] });
+}
+if ("BroadcastChannel" in window) {
+  const updates = new BroadcastChannel(questionChannel);
+  updates.onmessage = refreshBank;
+  onScopeDispose(() => updates.close());
+} else {
+  useEventListener(window, "focus", refreshBank);
+}
 const names = computed(() => new Map(props.topics.map((topic) => [topic.id, topic.name])));
 const bank = computed(() => new Map(props.questions.map((q) => [q.id, q])));
 const filtered = computed(() =>
@@ -137,8 +175,16 @@ function destroy() {
               {{ label }}
             </button>
           </div>
-          <p v-if="!questions.length">
-            Банк пока пуст. <Link class="detail-link" href="/questions/new">Добавить вопрос</Link>
+          <p v-if="!questions.length && (form.method === 'bank' || !topics.length)">
+            Банк пока пуст.
+            <a
+              class="detail-link"
+              href="/questions/new"
+              target="_blank"
+              rel="noopener"
+              @click="addingQuestion = true"
+              >Добавить вопрос ↗</a
+            >
           </p>
           <template v-if="form.method === 'fixed'">
             <div v-if="questions.length || form.items.length" class="picked">
@@ -167,20 +213,29 @@ function destroy() {
                 </button>
               </div>
             </div>
-            <div v-if="questions.length" class="editor-pair">
-              <input
-                type="search"
-                v-model="search"
-                aria-label="Поиск вопросов"
-                placeholder="Найти вопрос"
-              /><select v-model="filter" aria-label="Фильтр по теме">
-                <option :value="0">Все темы</option>
-                <option v-for="topic in topics" :value="topic.id" :key="topic.id">
-                  {{ topic.name }}
-                </option>
-              </select>
+            <div class="editor-pair">
+              <label
+                >Поиск вопросов<input type="search" v-model="search" placeholder="Найти вопрос"
+              /></label>
+              <TopicSelect
+                all
+                v-model="filter"
+                :topics="topics"
+                @update:model-value="search = ''"
+              />
             </div>
-            <div v-if="questions.length" class="question-picker">
+            <p v-if="filter && !sizes.has(filter)" class="editor-hint">
+              В теме пока нет вопросов.
+              <a
+                class="topic-add"
+                :href="'/questions/new?topic=' + filter"
+                target="_blank"
+                rel="noopener"
+                @click="addingQuestion = true"
+                >Добавить вопрос <ArrowUpRight
+              /></a>
+            </p>
+            <div v-else-if="questions.length" class="question-picker">
               <label v-for="q in filtered" :key="q.id" class="choice">
                 <input type="checkbox" v-model="form.items" :value="q.id" /><span
                   >{{ q.text
@@ -201,13 +256,56 @@ function destroy() {
             /><span class="editor-hint">Доступно {{ questions.length }}</span></label
           >
           <template v-else>
-            <p class="editor-hint">
-              Укажите количество для каждой темы. Ноль исключает тему из теста.
-            </p>
-            <label v-for="q in form.quotas" :key="q.id" class="quota-line choice"
-              ><span>{{ names.get(q.id) }}<small>Доступно {{ sizes.get(q.id) ?? 0 }}</small></span
-              ><input type="number" min="0" v-model="q.count" :aria-label="names.get(q.id)"
-            /></label>
+            <div class="quota-head">
+              <p class="editor-hint">Сколько вопросов взять из каждой темы?</p>
+              <TopicManager inline :topics="topics" @created="topicCreated" />
+            </div>
+            <div class="quotas">
+              <div
+                v-for="q in form.quotas"
+                :key="q.id"
+                :id="'quota-' + q.id"
+                tabindex="-1"
+                class="quota-line choice"
+              >
+                <span
+                  >{{ names.get(q.id)
+                  }}<small v-if="sizes.has(q.id)">В банке · {{ sizes.get(q.id) }}</small>
+                  <a
+                    v-else
+                    class="topic-add"
+                    :href="'/questions/new?topic=' + q.id"
+                    target="_blank"
+                    rel="noopener"
+                    @click="addingQuestion = true"
+                    >Добавить вопрос <ArrowUpRight /></a
+                ></span>
+                <div class="stepper">
+                  <button
+                    :disabled="!q.count"
+                    :aria-label="'Уменьшить — ' + names.get(q.id)"
+                    @click="q.count--"
+                  >
+                    <Minus />
+                  </button>
+                  <input
+                    type="number"
+                    min="0"
+                    :readonly="!sizes.has(q.id)"
+                    :max="sizes.get(q.id) ?? 0"
+                    v-model="q.count"
+                    :aria-label="names.get(q.id)"
+                  />
+                  <button
+                    :disabled="q.count >= (sizes.get(q.id) ?? 0)"
+                    :aria-label="'Увеличить — ' + names.get(q.id)"
+                    @click="q.count = Number(q.count) + 1"
+                  >
+                    <Plus />
+                  </button>
+                </div>
+              </div>
+            </div>
           </template>
         </div>
         <section class="stack editor-settings">
@@ -243,14 +341,14 @@ function destroy() {
         </section>
       </section>
       <aside class="editor-side stack">
-        <section class="proof">
+        <section class="proof test-proof">
           <div class="proof-top">
             <span>Шаблон теста</span
             ><span>{{ self ? "Самостоятельный" : "С преподавателем" }}</span>
           </div>
           <div class="proof-body stack">
             <h2>{{ form.title.trim() || "Без названия" }}</h2>
-            <div class="test-stat">
+            <div class="test-stat" aria-live="polite">
               <div><strong>{{ total || 0 }}</strong>Вопросов</div>
               <div><strong>{{ total || 0 }}</strong>Макс. баллов</div>
             </div>

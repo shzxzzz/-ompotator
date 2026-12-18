@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import { Head, Link, router, useForm } from "@inertiajs/vue3";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
 import { ArrowLeft, Plus, X, Trash2 } from "@lucide/vue";
 import AppShell from "@/layouts/AppShell.vue";
 import { Button } from "@/components/ui/button";
-import TopicManager from "@/components/TopicManager.vue";
-import { types, type BankItem, type Topic } from "@/lib/bank";
+import TopicSelect from "@/components/TopicSelect.vue";
+import { questionChannel, types, type BankItem, type Topic } from "@/lib/bank";
 const props = defineProps<{
   topics: Topic[];
   question:
@@ -17,8 +17,13 @@ const props = defineProps<{
 }>();
 const q = props.question;
 const title = q ? "Редактирование вопроса" : "Новый вопрос";
+const initialTopic = Number(new URLSearchParams(usePage().url.split("?")[1]).get("topic"));
 const form = useForm({
-  topic_id: q?.topic_id ?? props.topics[0]?.id ?? 0,
+  topic_id:
+    q?.topic_id ??
+    props.topics.find((topic) => topic.id === initialTopic)?.id ??
+    props.topics[0]?.id ??
+    0,
   type: q?.type ?? "single",
   text: q?.text ?? "",
   options: q?.type !== "boolean" && q?.options_json ? q.options_json.slice() : ["", ""],
@@ -51,6 +56,12 @@ function save() {
   }
   form.submit(q ? "patch" : "post", q ? "/questions/" + q.id : "/questions", {
     preserveScroll: "errors",
+    onSuccess: () => {
+      if (!("BroadcastChannel" in window)) return;
+      const updates = new BroadcastChannel(questionChannel);
+      updates.postMessage("saved");
+      updates.close();
+    },
   });
 }
 function destroy() {
@@ -73,16 +84,11 @@ function destroy() {
     <div class="editor-grid">
       <section class="stack editor-main">
         <div class="editor-pair">
-          <div>
-            <div class="topic-line">
-              <label for="topic">Тема</label
-              ><TopicManager inline :topics="topics" @created="(id) => (form.topic_id = id)" />
-            </div>
-            <select id="topic" v-model="form.topic_id">
-              <option disabled :value="0">Добавьте тему</option>
-              <option v-for="t in topics" :value="t.id" :key="t.id">{{ t.name }}</option>
-            </select>
-          </div>
+          <TopicSelect
+            v-model="form.topic_id"
+            :topics="topics"
+            @update:model-value="form.clearErrors('topic_id')"
+          />
           <label
             >Тип вопроса<select v-model="form.type" id="type">
               <option v-for="(label, key) in types" :key="key" :value="key">{{ label }}</option>

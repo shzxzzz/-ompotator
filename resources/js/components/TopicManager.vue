@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useForm } from "@inertiajs/vue3";
-import { Pencil, Trash2, X } from "@lucide/vue";
+import { Pencil, Trash2, X, Plus, FolderOpen } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 const props = defineProps<{ topics: { id: number; name: string }[]; inline?: boolean }>();
 const emit = defineEmits<{ created: [id: number] }>();
@@ -15,6 +15,12 @@ function edit(id?: number) {
   form.name = props.topics.find((t) => t.id === id)?.name ?? "";
   field.value?.focus();
 }
+function open() {
+  edit();
+  dialog.value?.showModal();
+  field.value?.focus();
+}
+defineExpose({ open });
 function submit() {
   const name = form.name.trim(),
     creating = !active.value;
@@ -37,18 +43,12 @@ function remove(id: number) {
 }
 </script>
 <template>
-  <Button
-    type="button"
-    :variant="inline ? 'ghost' : 'outline'"
-    @click="
-      edit();
-      dialog?.showModal();
-    "
-    >{{ inline ? "Новая тема" : "Темы" }}</Button
+  <Button type="button" :variant="inline ? 'ghost' : 'outline'" class="topic-trigger" @click="open"
+    ><Plus v-if="inline" /><FolderOpen v-else />{{ inline ? "Добавить тему" : "Темы" }}</Button
   >
-  <dialog class="sheet" ref="dialog" aria-label="Темы">
+  <dialog class="sheet" ref="dialog" :aria-label="inline ? 'Новая тема' : 'Темы'">
     <div class="spread">
-      <h2>Темы</h2>
+      <h2>{{ inline ? "Новая тема" : "Темы" }}</h2>
       <Button
         type="button"
         size="icon"
@@ -60,8 +60,14 @@ function remove(id: number) {
     </div>
     <form class="stack" @submit.prevent="submit">
       <label
-        >{{ active ? "Название темы" : "Новая тема"
-        }}<input ref="field" v-model="form.name" maxlength="100" required autofocus
+        >{{ active || inline ? "Название темы" : "Новая тема"
+        }}<input
+          ref="field"
+          placeholder="Например, Наследование"
+          v-model="form.name"
+          maxlength="100"
+          required
+          autofocus
       /></label>
       <p v-if="form.errors.name" role="alert">{{ form.errors.name }}</p>
       <div class="tools">
@@ -69,14 +75,16 @@ function remove(id: number) {
         ><Button :disabled="form.processing">{{ active ? "Сохранить" : "Добавить тему" }}</Button>
       </div>
     </form>
-    <div v-for="t in topics" :key="t.id" class="queue-row">
-      <span class="flex-1 wrap-anywhere">{{ t.name }}</span>
-      <button type="button" @click="edit(t.id)" :aria-label="'Изменить, ' + t.name">
-        <Pencil />
-      </button>
-      <button type="button" @click="remove(t.id)" :aria-label="'Удалить, ' + t.name">
-        <Trash2 />
-      </button>
-    </div>
+    <template v-if="!inline">
+      <div v-for="t in topics" :key="t.id" class="queue-row">
+        <span class="flex-1 wrap-anywhere">{{ t.name }}</span>
+        <button type="button" @click="edit(t.id)" :aria-label="'Изменить, ' + t.name">
+          <Pencil />
+        </button>
+        <button type="button" @click="remove(t.id)" :aria-label="'Удалить, ' + t.name">
+          <Trash2 />
+        </button>
+      </div>
+    </template>
   </dialog>
 </template>
